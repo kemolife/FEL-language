@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Fel\Lsp\Handler;
 
-use Fel\Lsp\DocumentStore;
+use Fel\Lsp\{DocumentStore, Position, Symbols};
 use Fel\Ast\Node\LetStatement;
 use Fel\Token\Token;
 
@@ -31,6 +31,15 @@ final class Completion {
 
     /** @return list<array{label:string,kind:int}> */
     public function handle(array $params, DocumentStore $docs): array {
+        $uri  = $params['textDocument']['uri'];
+        $ast  = $docs->ast($uri) ?? $docs->lastGoodAst($uri);
+        $text = $docs->text($uri) ?? '';
+
+        // Member access: after a `.` offer struct fields + method names only.
+        if ($this->isMemberContext($text, $params['position'])) {
+            return $ast !== null ? (new Symbols())->memberNames($ast) : [];
+        }
+
         $items = [];
         foreach (self::KEYWORDS as $k) {
             $items[] = ['label' => $k, 'kind' => 14]; // 14 = Keyword
@@ -39,14 +48,24 @@ final class Completion {
             $items[] = ['label' => $b, 'kind' => 3];  // 3 = Function
         }
 
-        $uri = $params['textDocument']['uri'];
-        $ast = $docs->ast($uri) ?? $docs->lastGoodAst($uri);
         if ($ast !== null) {
             foreach ($this->letNames($ast) as $name) {
                 $items[] = ['label' => $name, 'kind' => 6]; // 6 = Variable
             }
         }
         return $items;
+    }
+
+    /** True if the cursor sits on a member access (the token before the
+     *  word being typed is a `.`). */
+    private function isMemberContext(string $text, array $position): bool {
+        $offset = Position::lineCharToOffset($text, $position['line'], $position['character']);
+        $i = min($offset, strlen($text)) - 1;
+        // skip the partial identifier under/just-before the cursor
+        while ($i >= 0 && preg_match('/[A-Za-z0-9_]/', $text[$i])) {
+            $i--;
+        }
+        return $i >= 0 && $text[$i] === '.';
     }
 
     /** @return list<string> */

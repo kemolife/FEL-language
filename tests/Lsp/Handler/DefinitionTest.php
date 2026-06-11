@@ -20,6 +20,22 @@ final class DefinitionTest extends TestCase {
         $this->assertSame(0, $res['range']['start']['line']);
     }
 
+    public function test_jumps_to_parameter_declaration(): void {
+        // param `a` used in the body should resolve to the param, not null
+        $src = "let f = fn(a) { a + 1 };";
+        $store = new DocumentStore();
+        $store->open('file:///a.fel', $src);
+        // usage of `a` is at char 16 (inside body)
+        $res = (new Definition())->handle(
+            ['textDocument' => ['uri' => 'file:///a.fel'], 'position' => ['line' => 0, 'character' => 16]],
+            $store
+        );
+        $this->assertNotNull($res);
+        $this->assertSame(0, $res['range']['start']['line']);
+        // param declaration `a` sits at char 11
+        $this->assertSame(11, $res['range']['start']['character']);
+    }
+
     public function test_unknown_identifier_returns_null(): void {
         $store = new DocumentStore();
         $store->open('file:///a.fel', "let other = missing;");

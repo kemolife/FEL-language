@@ -39,9 +39,11 @@ final class Server {
                 $this->reply($id, [
                     'capabilities' => [
                         'textDocumentSync'   => 1, // full
-                        'hoverProvider'      => true,
-                        'definitionProvider' => true,
-                        'completionProvider' => ['triggerCharacters' => ['.']],
+                        'hoverProvider'          => true,
+                        'definitionProvider'     => true,
+                        'completionProvider'     => ['triggerCharacters' => ['.']],
+                        'documentSymbolProvider' => true,
+                        'signatureHelpProvider'  => ['triggerCharacters' => ['(', ',']],
                     ],
                 ]);
                 break;
@@ -76,6 +78,14 @@ final class Server {
 
             case 'textDocument/definition':
                 $this->reply($id, (new Handler\Definition())->handle($params, $this->docs));
+                break;
+
+            case 'textDocument/documentSymbol':
+                $this->reply($id, (new Handler\DocumentSymbol())->handle($params, $this->docs));
+                break;
+
+            case 'textDocument/signatureHelp':
+                $this->reply($id, (new Handler\SignatureHelp())->handle($params, $this->docs));
                 break;
 
             case 'shutdown':

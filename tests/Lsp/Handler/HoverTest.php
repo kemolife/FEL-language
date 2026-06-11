@@ -19,6 +19,18 @@ final class HoverTest extends TestCase {
         $this->assertStringContainsString('map', $res['contents']['value']);
     }
 
+    public function test_hover_on_user_function_shows_signature(): void {
+        $store = new DocumentStore();
+        $store->open('file:///a.fel', "let add = fn(a, b) { a + b };\nlet r = add(1, 2);");
+        // usage of `add` on line 1, char 9
+        $res = (new Hover())->handle(
+            ['textDocument' => ['uri' => 'file:///a.fel'], 'position' => ['line' => 1, 'character' => 9]],
+            $store
+        );
+        $this->assertNotNull($res);
+        $this->assertStringContainsString('function: add(a, b)', $res['contents']['value']);
+    }
+
     public function test_hover_off_identifier_returns_null(): void {
         $store = new DocumentStore();
         $store->open('file:///a.fel', "let y = 1;");

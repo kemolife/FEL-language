@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Fel\Lsp\Handler;
 
-use Fel\Lsp\{DocumentStore, AstLocator};
+use Fel\Lsp\{DocumentStore, AstLocator, Symbols};
 
 final class Hover {
     private const DOCS = [
@@ -35,11 +35,35 @@ final class Hover {
             $detail = self::DOCS[$name] ?? "{$name}(...)";
             $doc    = "builtin: {$detail}";
         } else {
-            $doc = "identifier: {$name}";
+            $doc = $this->describeSymbol($name, $ast) ?? "identifier: {$name}";
         }
 
         return [
             'contents' => ['kind' => 'markdown', 'value' => "**{$name}**\n\n{$doc}"],
         ];
+    }
+
+    /** Describe a user-defined symbol (function/struct/interface/method/var). */
+    private function describeSymbol(string $name, $ast): ?string {
+        $symbols = new Symbols();
+
+        $sigs = $symbols->functionSignatures($ast);
+        if (isset($sigs[$name])) {
+            return "function: {$name}(" . implode(', ', $sigs[$name]) . ')';
+        }
+
+        foreach ($symbols->topLevel($ast) as $s) {
+            if ($s['name'] !== $name) {
+                continue;
+            }
+            return match ($s['kind']) {
+                'struct'    => "struct: {$name}",
+                'interface' => "interface: {$name}",
+                'method'    => "method: {$name} {$s['detail']}",
+                'variable'  => "variable: {$name}",
+                default     => "{$s['kind']}: {$name}",
+            };
+        }
+        return null;
     }
 }
