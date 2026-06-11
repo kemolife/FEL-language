@@ -29,6 +29,24 @@ php bin/fel --compile script.fel
 clang -O2 script.ll src/Compiler/Runtime/fel_runtime.c -o script
 ```
 
+## Editor support (Zed)
+
+FEL ships a [Zed](https://zed.dev) extension with full language tooling:
+
+- **Syntax highlighting, outline, folding** — `tree-sitter-fel/` grammar.
+- **Diagnostics, hover, completion, go-to-definition** — the FEL language server
+  (`bin/fel-lsp`), a JSON-RPC server that reuses FEL's own lexer + parser.
+
+```bash
+# the language server is a PHP process — needs `composer install` and php on PATH
+php bin/fel-lsp        # speaks LSP over stdin/stdout (driven by the editor)
+```
+
+Install in Zed: command palette → **`zed: install dev extension`** → select
+`editors/zed-fel/`. See [`editors/zed-fel/README.md`](editors/zed-fel/README.md)
+for details. Definition resolution is single-file for now; cross-file `import`
+resolution is not yet wired.
+
 ## Examples
 
 Working scripts in `examples/`. Run any with `php bin/fel examples/<name>.fel`.
@@ -293,8 +311,16 @@ src/
     IR/                     LLVM IR builder scaffolding
     Runtime/
       fel_runtime.c/h       C runtime library
+  Lsp/                      Language server (JSON-RPC over stdio)
+    Server.php                Main loop + method dispatch
+    Diagnostics.php           Parse errors → LSP diagnostics
+    DocumentStore.php         Open-doc text + cached AST
+    Handler/                  Hover, Completion, Definition
   Engine.php                Embeddable PHP API
   Extension.php             Extension interface
+bin/fel-lsp                 Language server entry point
+tree-sitter-fel/            FEL grammar (highlighting/outline/folding)
+editors/zed-fel/            Zed extension (registers .fel, spawns fel-lsp)
 stdlib/
   math.fel / string.fel / array.fel / io.fel / json.fel / types.fel
 ```
