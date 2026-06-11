@@ -28,11 +28,13 @@ Editor support for [FEL](../../README.md) in [Zed](https://zed.dev):
 
 | Action | Result |
 |---|---|
-| Open a `.fel` file | Keywords / strings / numbers / comments colored; outline lists `let`, `struct`, `interface`, methods. |
+| Open a `.fel` file | Keywords / strings / numbers / comments colored; outline lists `let`, `struct` (+ fields), `interface` (+ methods), methods. |
 | Introduce a syntax error | Red squiggle with the parser's message. |
 | Type `dis…` | `display` (and other builtins) in the completion list. |
-| Hover a builtin (e.g. `map`) | Tooltip describing it. |
-| Cmd/Ctrl-click a variable | Jump to its `let` declaration. |
+| Type after `obj.` | Completion narrows to struct fields + method names. |
+| Type inside a call `map(…` | Signature help shows the parameter list, highlighting the active one. |
+| Hover a builtin (e.g. `map`) or a function | Tooltip with its description / signature. |
+| Cmd/Ctrl-click a variable or parameter | Jump to its declaration (scope-aware). |
 
 ## Architecture
 

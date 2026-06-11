@@ -34,7 +34,8 @@ clang -O2 script.ll src/Compiler/Runtime/fel_runtime.c -o script
 FEL ships a [Zed](https://zed.dev) extension with full language tooling:
 
 - **Syntax highlighting, outline, folding** — `tree-sitter-fel/` grammar.
-- **Diagnostics, hover, completion, go-to-definition** — the FEL language server
+- **Diagnostics, hover, completion (incl. member completion after `.`),
+  signature help, document symbols, go-to-definition** — the FEL language server
   (`bin/fel-lsp`), a JSON-RPC server that reuses FEL's own lexer + parser.
 
 ```bash
