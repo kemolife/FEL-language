@@ -6,8 +6,8 @@ authors = ["FEL"]
 description = "FEL language support: highlighting, outline, and a full language server (diagnostics, hover, completion, go-to-definition)."
 
 [grammars.fel]
-repository = "https://example.invalid/tree-sitter-fel"
-commit = "0000000000000000000000000000000000000000"
+repository = "file:///Users/vitaliiantoniuk/Documents/projects/os-interpreter-compiler/fel-language/tree-sitter-fel"
+commit = "b1beb64406057e5dba0f095edd47a40548bdd187"
 
 [language_servers.fel-lsp]
 name = "FEL Language Server"
