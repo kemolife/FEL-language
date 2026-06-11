@@ -45,3 +45,103 @@ struct Point { x, y }
     name: (identifier)
     (identifier)
     (identifier)))
+
+==================
+if else
+==================
+
+if (x) { 1 } else { 2 }
+
+---
+
+(source_file
+  (expression_statement
+    (if_expression
+      (identifier)
+      (block (expression_statement (integer)))
+      (block (expression_statement (integer))))))
+
+==================
+for in
+==================
+
+for (i in xs) { display(i) }
+
+---
+
+(source_file
+  (expression_statement
+    (for_in_expression
+      var: (identifier)
+      (identifier)
+      (block
+        (expression_statement
+          (call_expression
+            function: (identifier)
+            (identifier)))))))
+
+==================
+match
+==================
+
+match (x) { 1 => "a", _ => "b" }
+
+---
+
+(source_file
+  (expression_statement
+    (match_expression
+      (grouped_expression (identifier))
+      (match_arm (integer) (string))
+      (match_arm (identifier) (string)))))
+
+==================
+struct literal
+==================
+
+let p = Point{x: 1, y: 2};
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (struct_literal
+      type: (identifier)
+      (pair (identifier) (integer))
+      (pair (identifier) (integer)))))
+
+==================
+try catch
+==================
+
+try { f() } catch (e) { 0 }
+
+---
+
+(source_file
+  (expression_statement
+    (try_expression
+      (block (expression_statement (call_expression function: (identifier))))
+      (identifier)
+      (block (expression_statement (integer))))))
+
+==================
+method definition
+==================
+
+fn (p Point) dist() { p.x }
+
+---
+
+(source_file
+  (method_definition
+    receiver: (identifier)
+    receiver_type: (identifier)
+    name: (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (member_expression
+          (identifier)
+          (identifier))))))
