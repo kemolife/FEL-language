@@ -17,6 +17,7 @@ use Fel\Ast\Node\{
 };
 use Fel\Ast\{Expression, Statement};
 use Fel\Token\{Token, TokenType};
+use Fel\Parser\ParseError;
 
 final class Parser {
     private array  $errors = [];
@@ -204,7 +205,7 @@ final class Parser {
 
     private function parseStructLiteral(Expression $left): ?StructLiteral {
         if (!$left instanceof Identifier) {
-            $this->errors[] = "struct literal requires a type name (line {$this->stream->cur()->line})";
+            $this->addError("struct literal requires a type name", $this->stream->cur());
             return null;
         }
         $tok    = $this->stream->cur(); // LBRACE
@@ -321,7 +322,8 @@ final class Parser {
     private function parseExpression(int $priority): ?Expression {
         $prefix = $this->prefixFns[$this->stream->cur()->type->value] ?? null;
         if ($prefix === null) {
-            $this->errors[] = "no prefix parse function for {$this->stream->cur()->type->value} found (line {$this->stream->cur()->line})";
+            $cur = $this->stream->cur();
+            $this->addError("no prefix parse function for {$cur->type->value} found", $cur);
             return null;
         }
         $left = $prefix();
@@ -337,7 +339,7 @@ final class Parser {
     private function parseIntegerLiteral(): ?IntegerLiteral {
         $tok = $this->stream->cur();
         if (!is_numeric($tok->literal)) {
-            $this->errors[] = "could not parse {$tok->literal} as integer";
+            $this->addError("could not parse {$tok->literal} as integer", $tok);
             return null;
         }
         return new IntegerLiteral($tok, (int)$tok->literal);
@@ -346,7 +348,7 @@ final class Parser {
     private function parseFloatLiteral(): ?FloatLiteral {
         $tok = $this->stream->cur();
         if (!is_numeric($tok->literal)) {
-            $this->errors[] = "could not parse {$tok->literal} as float";
+            $this->addError("could not parse {$tok->literal} as float", $tok);
             return null;
         }
         return new FloatLiteral($tok, (float)$tok->literal);
@@ -554,8 +556,18 @@ final class Parser {
             $this->stream->next();
             return true;
         }
-        $this->errors[] = "expected {$t->value}, got {$this->stream->peek()->type->value} (line {$this->stream->peek()->line})";
+        $peek = $this->stream->peek();
+        $this->addError("expected {$t->value}, got {$peek->type->value}", $peek);
         return false;
+    }
+
+    private function addError(string $message, Token $at): void {
+        $this->errors[] = new ParseError(
+            $message,
+            $at->line,
+            max(1, $at->col),
+            max(1, strlen($at->literal)),
+        );
     }
 
     private function peekPriority(): int { return $this->precedence->of($this->stream->peek()->type); }
