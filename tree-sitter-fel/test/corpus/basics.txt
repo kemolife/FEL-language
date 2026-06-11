@@ -1,0 +1,47 @@
+==================
+let binding
+==================
+
+let x = 1;
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (integer)))
+
+==================
+function literal
+==================
+
+let f = fn(a, b) { a + b };
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (function_literal
+      (parameters
+        (identifier)
+        (identifier))
+      (block
+        (expression_statement
+          (binary_expression
+            (identifier)
+            (identifier)))))))
+
+==================
+struct definition
+==================
+
+struct Point { x, y }
+
+---
+
+(source_file
+  (struct_definition
+    name: (identifier)
+    (identifier)
+    (identifier)))

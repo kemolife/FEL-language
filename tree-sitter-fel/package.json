@@ -1,0 +1,17 @@
+{
+  "name": "tree-sitter-fel",
+  "version": "0.1.0",
+  "description": "FEL grammar for tree-sitter",
+  "main": "bindings/node",
+  "devDependencies": {
+    "tree-sitter-cli": "^0.26.9"
+  },
+  "tree-sitter": [
+    {
+      "scope": "source.fel",
+      "file-types": [
+        "fel"
+      ]
+    }
+  ]
+}
