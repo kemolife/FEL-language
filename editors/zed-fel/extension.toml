@@ -7,7 +7,7 @@ description = "FEL language support: highlighting, outline, and a full language 
 
 [grammars.fel]
 repository = "file:///Users/vitaliiantoniuk/Documents/projects/os-interpreter-compiler/fel-language/tree-sitter-fel"
-commit = "b1beb64406057e5dba0f095edd47a40548bdd187"
+commit = "186808a4977f888020ccf7b4f24de9877a4cd40f"
 
 [language_servers.fel-lsp]
 name = "FEL Language Server"
