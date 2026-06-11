@@ -1,0 +1,10 @@
+name = "FEL"
+grammar = "fel"
+path_suffixes = ["fel"]
+line_comments = ["// "]
+brackets = [
+  { start = "{", end = "}", close = true, newline = true },
+  { start = "[", end = "]", close = true, newline = false },
+  { start = "(", end = ")", close = true, newline = false },
+  { start = "\"", end = "\"", close = true, newline = false },
+]
