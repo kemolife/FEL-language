@@ -2,6 +2,7 @@ pub mod builtins;
 pub mod display;
 pub mod env;
 pub mod eval;
+pub mod generator;
 pub mod importer;
 pub mod operator;
 pub mod signal;
@@ -350,9 +351,14 @@ mod tests {
 
     #[test]
     fn builtin_lazy_range_errors() {
-        let result = eval_str("lazy_range(0,3)");
+        // lazy_range now works; test its error cases
+        let result = eval_str("lazy_range()");
         assert!(result.is_err());
-        assert!(result.unwrap_err().contains("generators not yet supported"));
+        assert!(result.unwrap_err().contains("lazy_range: want 1-3 args"));
+
+        let result = eval_str("lazy_range(0, 3, 0)");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("lazy_range: step cannot be 0"));
     }
 
     // ── Task 4 eval tests ─────────────────────────────────────────────────────
@@ -1013,6 +1019,40 @@ mod tests {
             "unexpected error: {}",
             err
         );
+    }
+
+    // ── Task 2: generator tests ───────────────────────────────────────────────
+
+    #[test]
+    fn lazy_range_via_take_and_to_array() {
+        // lazy_range(0,5) → take 3 → [0, 1, 2]; to_array(lazy_range(100,103)) → [100, 101, 102]
+        assert_eq!(run_capture("display(take(lazy_range(0,5), 3));"), "[0, 1, 2]\n");
+        assert_eq!(run_capture("display(to_array(lazy_range(100,103)));"), "[100, 101, 102]\n");
+    }
+
+    #[test]
+    fn count_from_is_infinite_but_take_bounds_it() {
+        assert_eq!(run_capture("display(take(count_from(1), 4));"), "[1, 2, 3, 4]\n");
+        assert_eq!(run_capture("display(take(count_from(0, 2), 5));"), "[0, 2, 4, 6, 8]\n");
+    }
+
+    #[test]
+    fn for_in_over_lazy_range() {
+        assert_eq!(run_capture("for (n in lazy_range(0,3)) { display(n); }"), "0\n1\n2\n");
+    }
+
+    #[test]
+    fn lazy_range_is_reiterable() {
+        // same generator value looped twice → same sequence twice
+        assert_eq!(
+            run_capture("let r = lazy_range(0,2); for (x in r) { display(x); } for (x in r) { display(x); }"),
+            "0\n1\n0\n1\n"
+        );
+    }
+
+    #[test]
+    fn take_on_array_still_works() {
+        assert_eq!(run_capture("display(take([10,20,30,40], 2));"), "[10, 20]\n");
     }
 
     // ── Task 9: integer overflow panic-safety tests ───────────────────────────

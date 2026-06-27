@@ -273,7 +273,7 @@ impl Interp {
                 Ok(result)
             }
 
-            // ForIn — arrays only (generators in Task 5/6)
+            // ForIn — arrays and generators
             Expr::ForIn {
                 var, iter, body, ..
             } => {
@@ -283,6 +283,25 @@ impl Interp {
                         let elements = rc.borrow().clone();
                         let mut result = Value::Null;
                         for elem in elements {
+                            let loop_env = env::enclosed(env);
+                            env::set(&loop_env, var, elem);
+                            match self.eval_block(body, &loop_env) {
+                                Ok(v) => result = v,
+                                Err(Signal::Break) => break,
+                                Err(Signal::Continue) => continue,
+                                Err(other) => return Err(other),
+                            }
+                        }
+                        Ok(result)
+                    }
+                    Value::Generator(factory) => {
+                        let mut it = factory.make_iter();
+                        let mut result = Value::Null;
+                        loop {
+                            let elem = match it.next(self) {
+                                Some(v) => v,
+                                None => break,
+                            };
                             let loop_env = env::enclosed(env);
                             env::set(&loop_env, var, elem);
                             match self.eval_block(body, &loop_env) {
@@ -483,6 +502,71 @@ impl Interp {
                                 }
                             }
                             return Ok(Value::Null);
+                        }
+                        "take" => {
+                            if arg_vals.len() != 2 {
+                                return Err(Signal::Error(
+                                    "take: want 2 args (seq, n)".into(),
+                                ));
+                            }
+                            let n = match &arg_vals[1] {
+                                Value::Int(n) => *n,
+                                _ => {
+                                    return Err(Signal::Error(
+                                        "take: arg 2 must be INTEGER".into(),
+                                    ))
+                                }
+                            };
+                            if n < 0 {
+                                return Err(Signal::Error("take: n must be >= 0".into()));
+                            }
+                            match &arg_vals[0].clone() {
+                                Value::Array(rc) => {
+                                    let v = rc.borrow();
+                                    return Ok(Value::array(
+                                        v.iter().take(n as usize).cloned().collect(),
+                                    ));
+                                }
+                                Value::Generator(factory) => {
+                                    let factory = factory.clone();
+                                    let mut it = factory.make_iter();
+                                    let mut result = Vec::new();
+                                    for _ in 0..n {
+                                        match it.next(self) {
+                                            Some(v) => result.push(v),
+                                            None => break,
+                                        }
+                                    }
+                                    return Ok(Value::array(result));
+                                }
+                                _ => {
+                                    return Err(Signal::Error(
+                                        "take: arg 1 must be ARRAY or GENERATOR".into(),
+                                    ))
+                                }
+                            }
+                        }
+                        "to_array" => {
+                            if arg_vals.len() != 1 {
+                                return Err(Signal::Error("to_array: want 1 arg".into()));
+                            }
+                            match &arg_vals[0].clone() {
+                                Value::Array(_) => return Ok(arg_vals[0].clone()),
+                                Value::Generator(factory) => {
+                                    let factory = factory.clone();
+                                    let mut it = factory.make_iter();
+                                    let mut result = Vec::new();
+                                    while let Some(v) = it.next(self) {
+                                        result.push(v);
+                                    }
+                                    return Ok(Value::array(result));
+                                }
+                                _ => {
+                                    return Err(Signal::Error(
+                                        "to_array: want GENERATOR or ARRAY".into(),
+                                    ))
+                                }
+                            }
                         }
                         _ => {}
                     }

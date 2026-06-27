@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 
 use crate::display::format_float;
 use crate::env::Env;
+use crate::generator::GenFactory;
 use crate::signal::EvalResult;
 
 // ── HashKey ───────────────────────────────────────────────────────────────────
@@ -76,6 +77,9 @@ pub enum Value {
     StructType(Rc<StructTypeObj>),
     StructInstance(Rc<RefCell<StructInstanceObj>>),
     Interface(Rc<InterfaceObj>),
+    /// A lazy generator factory.  Re-iterable: each `for-in` / `take` /
+    /// `to_array` call creates a fresh `GenIter` via `GenFactory::make_iter`.
+    Generator(Rc<GenFactory>),
 }
 
 impl Value {
@@ -166,6 +170,8 @@ impl Value {
             Value::Builtin(rc) => {
                 format!("builtin: {}", rc.name)
             }
+
+            Value::Generator(_) => "<generator>".to_string(),
         }
     }
 
@@ -185,6 +191,7 @@ impl Value {
             Value::StructType(_) => "STRUCT",
             Value::StructInstance(_) => "STRUCT_INSTANCE",
             Value::Interface(_) => "INTERFACE",
+            Value::Generator(_) => "GENERATOR",
         }
     }
 }
@@ -224,6 +231,7 @@ impl PartialEq for Value {
             (Value::StructType(a), Value::StructType(b)) => Rc::ptr_eq(a, b),
             (Value::StructInstance(a), Value::StructInstance(b)) => Rc::ptr_eq(a, b),
             (Value::Interface(a), Value::Interface(b)) => Rc::ptr_eq(a, b),
+            (Value::Generator(a), Value::Generator(b)) => Rc::ptr_eq(a, b),
 
             _ => false,
         }

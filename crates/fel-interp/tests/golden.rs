@@ -254,22 +254,13 @@ fn golden_14_control_flow() {
     assert_eq!(got, GOLDEN_14_CONTROL_FLOW, "14_control_flow mismatch");
 }
 
-// ── Generator examples: must error with "generators not yet supported" ────────
+// ── Generator golden tests ────────────────────────────────────────────────────
 
 #[test]
-fn golden_11_generators_errors_with_not_supported() {
-    let result = run_example("11_generators");
-    match result {
-        Err(msg) => assert!(
-            msg.contains("generators not yet supported"),
-            "expected 'generators not yet supported' in error, got: {}",
-            msg
-        ),
-        Ok(out) => panic!(
-            "11_generators should have errored with 'generators not yet supported', but succeeded with output:\n{}",
-            out
-        ),
-    }
+fn golden_11_generators() {
+    let got = run_example("11_generators").expect("11_generators should not error");
+    let expected = "lazy_range(0, 5):\n0\n1\n2\n3\n4\nfirst pass:\n0\n1\n2\nsecond pass (same generator):\n0\n1\n2\nfirst 10 counting from 1:\n[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\nfirst 5 even numbers:\n[0, 2, 4, 6, 8]\ntake 3 of an array:\n[10, 20, 30]\nlazy_range materialized:\n[100, 101, 102, 103, 104]\n";
+    assert_eq!(got, expected, "11_generators golden output mismatch");
 }
 
 #[test]

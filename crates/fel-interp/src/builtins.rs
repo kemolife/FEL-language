@@ -8,6 +8,7 @@
 use std::io::{BufRead, Write};
 use std::rc::Rc;
 
+use crate::generator::GenFactory;
 use crate::signal::{EvalResult, Signal};
 use crate::value::{BuiltinObj, Value};
 
@@ -487,16 +488,60 @@ fn builtin_range(args: Vec<Value>) -> EvalResult {
     Ok(Value::array(result))
 }
 
-fn builtin_lazy_range(_args: Vec<Value>) -> EvalResult {
-    Err(Signal::Error(
-        "generators not yet supported in the Rust interpreter".into(),
-    ))
+fn builtin_lazy_range(args: Vec<Value>) -> EvalResult {
+    let n = args.len();
+    if !(1..=3).contains(&n) {
+        return err("lazy_range: want 1-3 args");
+    }
+    for a in &args {
+        if !matches!(a, Value::Int(_)) {
+            return err("lazy_range: args must be INTEGER");
+        }
+    }
+    let (start, end, step) = match n {
+        1 => (
+            0i64,
+            match &args[0] { Value::Int(v) => *v, _ => unreachable!() },
+            1i64,
+        ),
+        2 => (
+            match &args[0] { Value::Int(v) => *v, _ => unreachable!() },
+            match &args[1] { Value::Int(v) => *v, _ => unreachable!() },
+            1i64,
+        ),
+        3 => (
+            match &args[0] { Value::Int(v) => *v, _ => unreachable!() },
+            match &args[1] { Value::Int(v) => *v, _ => unreachable!() },
+            match &args[2] { Value::Int(v) => *v, _ => unreachable!() },
+        ),
+        _ => unreachable!(),
+    };
+    if step == 0 {
+        return err("lazy_range: step cannot be 0");
+    }
+    Ok(Value::Generator(Rc::new(GenFactory::LazyRange { start, end, step })))
 }
 
-fn builtin_count_from(_args: Vec<Value>) -> EvalResult {
-    Err(Signal::Error(
-        "generators not yet supported in the Rust interpreter".into(),
-    ))
+fn builtin_count_from(args: Vec<Value>) -> EvalResult {
+    let n = args.len();
+    if !(1..=2).contains(&n) {
+        return err("count_from: want 1-2 args");
+    }
+    for a in &args {
+        if !matches!(a, Value::Int(_)) {
+            return err("count_from: args must be INTEGER");
+        }
+    }
+    let start = match &args[0] { Value::Int(v) => *v, _ => unreachable!() };
+    let step = if n == 2 {
+        match &args[1] { Value::Int(v) => *v, _ => unreachable!() }
+    } else {
+        1i64
+    };
+    if step == 0 {
+        return err("count_from: step cannot be 0");
+    }
+    Ok(Value::Generator(Rc::new(GenFactory::CountFrom { start, step })))
 }
 
 fn builtin_take(args: Vec<Value>) -> EvalResult {
