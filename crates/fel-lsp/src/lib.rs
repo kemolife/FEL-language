@@ -1,5 +1,6 @@
 pub mod diagnostics;
 pub mod document;
+pub mod handler;
 pub mod jsonrpc;
 pub mod locator;
 pub mod position;
@@ -111,5 +112,55 @@ mod tests {
         assert_eq!(locator::identifier_at(&p, 0, 3), Some("foo".to_string())); // end (col0+len)
         assert!(locator::identifier_at(&p, 0, 4).is_none()); // past the token
         assert!(locator::identifier_at(&p, 1, 0).is_none()); // wrong line
+    }
+
+    fn pos_params(uri: &str, line: u32, ch: u32) -> serde_json::Value {
+        serde_json::json!({"textDocument":{"uri":uri},"position":{"line":line,"character":ch}})
+    }
+
+    #[test]
+    fn completion_returns_keywords_and_builtins_and_lets() {
+        let mut s = document::DocumentStore::new();
+        s.open("u", "let foo = 1;\n".into());
+        let res = handler::completion::handle(&pos_params("u", 1, 0), &s);
+        let labels: Vec<String> = res.as_array().unwrap().iter()
+            .map(|i| i["label"].as_str().unwrap().to_string()).collect();
+        assert!(labels.contains(&"let".to_string()));     // keyword
+        assert!(labels.contains(&"display".to_string()));  // builtin
+        assert!(labels.contains(&"foo".to_string()));      // let name
+    }
+
+    #[test]
+    fn completion_member_context_returns_members() {
+        let mut s = document::DocumentStore::new();
+        s.open("u", "struct P { a, b }\np.".into());
+        // cursor right after the '.' on line 1
+        let res = handler::completion::handle(&pos_params("u", 1, 2), &s);
+        let labels: Vec<String> = res.as_array().unwrap().iter()
+            .map(|i| i["label"].as_str().unwrap().to_string()).collect();
+        assert!(labels.contains(&"a".to_string()));
+        assert!(labels.contains(&"b".to_string()));
+        assert!(!labels.contains(&"let".to_string())); // not keyword list
+    }
+
+    #[test]
+    fn signature_help_for_user_function() {
+        let mut s = document::DocumentStore::new();
+        s.open("u", "let add = fn(a, b) { a + b };\nadd(1, ".into());
+        // cursor after "add(1, " → active param 1
+        let res = handler::signature_help::handle(&pos_params("u", 1, 7), &s);
+        assert_eq!(res["signatures"][0]["label"], "add(a, b)");
+        assert_eq!(res["activeParameter"], 1);
+    }
+
+    #[test]
+    fn document_symbol_lists_top_level() {
+        let mut s = document::DocumentStore::new();
+        s.open("u", "let x = 1;\nstruct P { a }\n".into());
+        let res = handler::document_symbol::handle(&pos_params("u", 0, 0), &s);
+        let names: Vec<String> = res.as_array().unwrap().iter()
+            .map(|i| i["name"].as_str().unwrap().to_string()).collect();
+        assert!(names.contains(&"x".to_string()));
+        assert!(names.contains(&"P".to_string()));
     }
 }
