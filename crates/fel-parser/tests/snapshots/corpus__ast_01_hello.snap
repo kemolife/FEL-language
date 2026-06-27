@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+let name = FEL;let year = 2026;display(((Hello from  + name) + !))display((The year is  + to_str(year)))let a = 7;let b = 3;display((7 + 3  =  + to_str((a + b))))display((7 - 3  =  + to_str((a - b))))display((7 * 3  =  + to_str((a * b))))display((7 / 3  =  + to_str((a / b))))display((7 % 3  =  + to_str((a % b))))let counter = 0;counter = (counter + 1);counter = (counter + 1);display((counter =  + to_str(counter)))

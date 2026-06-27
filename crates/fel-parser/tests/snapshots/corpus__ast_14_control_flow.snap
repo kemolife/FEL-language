@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+let total = 0;for (n in range(1, 20)) if((n % 2) == 0) continue;if(n > 10) break;total = (total + n);display((sum of odds 1..10 =  + to_str(total)))let classify = fn(n) if(n < 0) negative else if(n == 0) zero else positive;display(classify((-3)))display(classify(0))display(classify(7))let name_of = fn(code) match (code) { 1 => one, 2 => two, _ => many };display(name_of(2))display(name_of(99))

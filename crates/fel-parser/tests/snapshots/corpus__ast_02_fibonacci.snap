@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+let fib = fn(n) if(n < 2) n else (fib((n - 1)) + fib((n - 2)));display(Recursive Fibonacci (first 10):)for (i in range(0, 10)) display(((to_str(i) +  -> ) + to_str(fib(i))))let fib_iter = fn(n) let a = 0;let b = 1;let i = 0;while(i < n) let next = (a + b);a = b;b = next;i = (i + 1);a;display()display(Iterative Fibonacci (first 10):)for (i in range(0, 10)) display(((to_str(i) +  -> ) + to_str(fib_iter(i))))

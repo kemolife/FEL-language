@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+let naturals = fn() let i = 0;whiletrue yield ii = (i + 1);;display(to_array(take(naturals(), 5)))let squares = fn(n) let i = 1;while(i <= n) yield (i * i)i = (i + 1);;display(to_array(squares(4)))let safe_div = fn(a, b) if(b == 0) throw division by zero;(a / b);display(try safe_div(10, 2) catch (e) (-1))display(try safe_div(10, 0) catch (e) e)

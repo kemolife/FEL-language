@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+let phrase =   The quick brown fox  ;display(((Original:  ' + phrase) + '))display(((trim:      ' + trim(phrase)) + '))display((upper:      + upper(phrase)))display((lower:      + lower(phrase)))let words = split(trim(phrase),  );display((split:      + to_str(words)))display((word count:  + to_str(len(words))))display((join (-):   + join(words, -)))display((contains 'fox'?   + to_str(contains(phrase, fox))))display((contains 'cat'?   + to_str(contains(phrase, cat))))import "stdlib/string"display()display(--- stdlib/string ---)display((replace:      + (string[replace])(hello world, world, FEL)))display((repeat:       + (string[repeat])(=, 10)))display((starts_with:  + to_str((string[starts_with])(foobar, foo))))display((ends_with:    + to_str((string[ends_with])(foobar, bar))))

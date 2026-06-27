@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+import "date"let ts = (date[now])();display((Current timestamp:  + to_str(ts)))display((Today:  + (date[today])()))display((Formatted now:    + (date[format])(ts, Y-m-d H:i:s)))display((Just the date:    + (date[format])(ts, Y-m-d)))display((Just the time:    + (date[format])(ts, H:i:s)))let one_day = 86400;let tomorrow = (date[add])(ts, one_day);display((Tomorrow:         + (date[format])(tomorrow, Y-m-d)))
