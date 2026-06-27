@@ -4,7 +4,15 @@ pub mod handler;
 pub mod jsonrpc;
 pub mod locator;
 pub mod position;
+pub mod server;
 pub mod symbols;
+
+/// Convenience entry point: constructs a [`server::Server`] and drives the
+/// JSON-RPC dispatch loop until EOF on `reader`.
+pub fn run<R: std::io::BufRead, W: std::io::Write>(reader: R, writer: W) {
+    let mut srv = server::Server::new(writer);
+    srv.run(reader);
+}
 
 #[cfg(test)]
 mod tests {
@@ -162,6 +170,33 @@ mod tests {
             .map(|i| i["name"].as_str().unwrap().to_string()).collect();
         assert!(names.contains(&"x".to_string()));
         assert!(names.contains(&"P".to_string()));
+    }
+
+    #[test]
+    fn dispatch_initialize_then_open_then_hover() {
+        use std::io::Cursor;
+        // Build a stream of three framed messages.
+        let msgs = [
+            serde_json::json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            serde_json::json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
+                "params":{"textDocument":{"uri":"u","text":"let foo = 1;\nfoo\n"}}}),
+            serde_json::json!({"jsonrpc":"2.0","id":2,"method":"textDocument/hover",
+                "params":{"textDocument":{"uri":"u"},"position":{"line":1,"character":1}}}),
+        ];
+        let mut input = String::new();
+        for m in &msgs {
+            input.push_str(&jsonrpc::encode(m));
+        }
+        let reader = Cursor::new(input.into_bytes());
+        let mut out: Vec<u8> = Vec::new();
+        run(reader, &mut out);
+        let text = String::from_utf8(out).unwrap();
+        // initialize result advertises capabilities
+        assert!(text.contains("hoverProvider"));
+        // a publishDiagnostics notification was emitted for didOpen
+        assert!(text.contains("publishDiagnostics"));
+        // hover replied for id 2 (contents present)
+        assert!(text.contains("\"id\":2"));
     }
 
     /// Regression test: open-paren at column 0 (no identifier before it) must
