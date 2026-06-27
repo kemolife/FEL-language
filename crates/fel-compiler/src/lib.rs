@@ -1,0 +1,63 @@
+use inkwell::context::Context;
+use inkwell::targets::{
+    CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine,
+};
+use inkwell::OptimizationLevel;
+use std::path::Path;
+
+/// Build a trivial module: `main` calls fel_gc_init, fel_display(fel_val_int(42)),
+/// fel_gc_shutdown, returns 0. Used only by the spike test.
+pub fn build_spike_object(obj_path: &Path) -> Result<(), String> {
+    let context = Context::create();
+    let module = context.create_module("spike");
+    let builder = context.create_builder();
+
+    let i32_t = context.i32_type();
+    let i64_t = context.i64_type();
+    let void_t = context.void_type();
+    let ptr_t = context.ptr_type(inkwell::AddressSpace::default());
+
+    // declarations
+    let f_init = module.add_function("fel_gc_init", void_t.fn_type(&[], false), None);
+    let f_shutdown = module.add_function("fel_gc_shutdown", void_t.fn_type(&[], false), None);
+    let f_val_int = module.add_function("fel_val_int", ptr_t.fn_type(&[i64_t.into()], false), None);
+    let f_display = module.add_function("fel_display", void_t.fn_type(&[ptr_t.into()], false), None);
+
+    let main_fn = module.add_function("main", i32_t.fn_type(&[], false), None);
+    let entry = context.append_basic_block(main_fn, "entry");
+    builder.position_at_end(entry);
+
+    builder.build_call(f_init, &[], "").map_err(|e| e.to_string())?;
+    let v = builder
+        .build_call(f_val_int, &[i64_t.const_int(42, false).into()], "v")
+        .map_err(|e| e.to_string())?
+        .try_as_basic_value()
+        .basic()
+        .ok_or("fel_val_int returned void")?;
+    builder.build_call(f_display, &[v.into()], "").map_err(|e| e.to_string())?;
+    builder.build_call(f_shutdown, &[], "").map_err(|e| e.to_string())?;
+    builder
+        .build_return(Some(&i32_t.const_int(0, false)))
+        .map_err(|e| e.to_string())?;
+
+    write_object(&module, obj_path)
+}
+
+/// Write any module to an object file for the host target.
+pub fn write_object(module: &inkwell::module::Module, obj_path: &Path) -> Result<(), String> {
+    Target::initialize_native(&InitializationConfig::default()).map_err(|e| e)?;
+    let triple = TargetMachine::get_default_triple();
+    let target = Target::from_triple(&triple).map_err(|e| e.to_string())?;
+    let tm = target
+        .create_target_machine(
+            &triple,
+            &TargetMachine::get_host_cpu_name().to_string(),
+            &TargetMachine::get_host_cpu_features().to_string(),
+            OptimizationLevel::Default,
+            RelocMode::PIC,
+            CodeModel::Default,
+        )
+        .ok_or("failed to create target machine")?;
+    tm.write_to_file(module, FileType::Object, obj_path)
+        .map_err(|e| e.to_string())
+}
