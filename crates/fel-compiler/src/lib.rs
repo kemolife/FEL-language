@@ -7,6 +7,7 @@ pub use error::CompileError;
 
 use fel_parser::parse;
 use std::path::Path;
+use std::process::Command;
 
 pub fn compile_source(src: &str, module_name: &str) -> Result<String, CompileError> {
     let (program, errors) = parse(src);
@@ -72,6 +73,37 @@ pub fn build_spike_object(obj_path: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     write_object(&module, obj_path)
+}
+
+/// Link an object file with the prebuilt fel-runtime staticlib into an executable.
+pub fn link_executable(obj: &Path, out: &Path, runtime_staticlib: &Path) -> Result<(), CompileError> {
+    let status = Command::new("cc")
+        .arg(obj)
+        .arg(runtime_staticlib)
+        .arg("-o")
+        .arg(out)
+        .status()
+        .map_err(|e| CompileError::new(format!("failed to invoke linker (cc): {e}"), 0))?;
+    if !status.success() {
+        return Err(CompileError::new("linker (cc) failed", 0));
+    }
+    Ok(())
+}
+
+/// Best-effort location of libfel_runtime.a within the cargo target tree.
+pub fn locate_runtime_staticlib() -> Option<std::path::PathBuf> {
+    // Walk up from the current exe (target/<profile>/fel) looking for the archive.
+    let exe = std::env::current_exe().ok()?;
+    let mut dir = exe.parent();
+    while let Some(d) = dir {
+        for cand in [d.join("libfel_runtime.a"), d.join("deps").join("libfel_runtime.a")] {
+            if cand.exists() {
+                return Some(cand);
+            }
+        }
+        dir = d.parent();
+    }
+    None
 }
 
 /// Write any module to an object file for the host target.

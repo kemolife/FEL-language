@@ -1,0 +1,13 @@
+[package]
+name = "fel-cli"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "fel"
+path = "src/main.rs"
+
+[dependencies]
+fel-compiler = { path = "../fel-compiler" }
+fel-parser = { path = "../fel-parser" }
+clap = { version = "4", features = ["derive"] }
