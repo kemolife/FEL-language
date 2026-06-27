@@ -20,15 +20,22 @@ use std::path::PathBuf;
 ///   1. Set explicitly via `Engine::with_stdlib_dir`.
 ///   2. `FEL_STDLIB` environment variable.
 ///   3. `./stdlib` relative to the current working directory (CLI fallback).
+///
+/// Packages-dir resolution order (first hit wins):
+///   1. Set explicitly via `Engine::with_dirs`.
+///   2. `FEL_PACKAGES` environment variable.
+///   3. `./packages` relative to the current working directory (CLI fallback).
 pub struct Engine {
     stdlib_dir: PathBuf,
+    packages_dir: PathBuf,
 }
 
 impl Engine {
-    /// Create an Engine whose stdlib_dir is resolved at construction time.
+    /// Create an Engine whose stdlib_dir and packages_dir are resolved at construction time.
     pub fn new() -> Self {
         Engine {
             stdlib_dir: resolve_stdlib_dir(),
+            packages_dir: resolve_packages_dir(),
         }
     }
 
@@ -37,13 +44,22 @@ impl Engine {
     pub fn with_stdlib_dir(dir: impl Into<PathBuf>) -> Self {
         Engine {
             stdlib_dir: dir.into(),
+            packages_dir: resolve_packages_dir(),
+        }
+    }
+
+    /// Create an Engine with explicit stdlib and packages directories.
+    pub fn with_dirs(stdlib_dir: impl Into<PathBuf>, packages_dir: impl Into<PathBuf>) -> Self {
+        Engine {
+            stdlib_dir: stdlib_dir.into(),
+            packages_dir: packages_dir.into(),
         }
     }
 
     /// Run `src`, writing display output to `out`.
     /// Returns `Err(message)` on parse or runtime errors.
     pub fn run(&self, src: &str, out: &mut impl std::io::Write) -> Result<(), String> {
-        run_source_with_stdlib(src, out, &self.stdlib_dir)
+        run_source_with_dirs(src, out, &self.stdlib_dir, &self.packages_dir)
     }
 
     /// Convenience: run `src` and return captured output as a String.
@@ -63,15 +79,16 @@ impl Default for Engine {
 // ── run_source ────────────────────────────────────────────────────────────────
 
 /// Parse and evaluate `src`, writing display output to `out`.
-/// stdlib_dir is resolved via `resolve_stdlib_dir`.
+/// stdlib_dir and packages_dir are resolved via env vars / cwd defaults.
 pub fn run_source(src: &str, out: &mut impl std::io::Write) -> Result<(), String> {
-    run_source_with_stdlib(src, out, &resolve_stdlib_dir())
+    run_source_with_dirs(src, out, &resolve_stdlib_dir(), &resolve_packages_dir())
 }
 
-fn run_source_with_stdlib(
+fn run_source_with_dirs(
     src: &str,
     out: &mut impl std::io::Write,
     stdlib_dir: &std::path::Path,
+    packages_dir: &std::path::Path,
 ) -> Result<(), String> {
     let (program, errors) = fel_parser::parse(src);
     if !errors.is_empty() {
@@ -86,8 +103,11 @@ fn run_source_with_stdlib(
     // then drain it to `out` after execution.
     let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
     let buf_clone = buf.clone();
-    let mut interp =
-        eval::Interp::new_with_stdlib(Box::new(SharedWriter(buf_clone)), stdlib_dir.to_path_buf());
+    let mut interp = eval::Interp::new_with_dirs(
+        Box::new(SharedWriter(buf_clone)),
+        stdlib_dir.to_path_buf(),
+        packages_dir.to_path_buf(),
+    );
     let result = match interp.eval_program(&program) {
         Ok(_) => Ok(()),
         Err(signal::Signal::Return(_)) => Ok(()),
@@ -106,6 +126,14 @@ fn resolve_stdlib_dir() -> PathBuf {
         return PathBuf::from(p);
     }
     PathBuf::from("./stdlib")
+}
+
+/// Resolve the packages directory.
+fn resolve_packages_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("FEL_PACKAGES") {
+        return PathBuf::from(p);
+    }
+    PathBuf::from("./packages")
 }
 
 // ── SharedWriter ──────────────────────────────────────────────────────────────
@@ -989,6 +1017,24 @@ mod tests {
         Engine::with_stdlib_dir(stdlib)
     }
 
+    fn engine_with_real_dirs() -> Engine {
+        // Locate both stdlib/ and packages/ using CARGO_MANIFEST_DIR at compile time.
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let stdlib = manifest.join("../../stdlib");
+        let packages = manifest.join("../../packages");
+        Engine::with_dirs(stdlib, packages)
+    }
+
+    fn run_capture_with_pkgs(src: &str) -> String {
+        engine_with_real_dirs()
+            .run_capture(src)
+            .expect("should not error")
+    }
+
+    fn run_source_with_pkgs(src: &str) -> Result<String, String> {
+        engine_with_real_dirs().run_capture(src)
+    }
+
     #[test]
     fn stdlib_string_upper_via_import() {
         // stdlib/string.fel wraps builtins; use string.upper which calls upper().
@@ -1011,13 +1057,13 @@ mod tests {
     }
 
     #[test]
-    fn package_import_errors_with_message() {
+    fn package_import_missing_errors_with_message() {
         let engine = engine_with_real_stdlib();
         let err = engine
-            .run_capture(r#"import "http";"#)
-            .expect_err("package import should error");
+            .run_capture(r#"import "nonexistent_pkg_xyz";"#)
+            .expect_err("missing package import should error");
         assert!(
-            err.contains("package import not supported"),
+            err.contains("package not found"),
             "unexpected error: {}",
             err
         );
@@ -1293,5 +1339,24 @@ mod tests {
     fn http_get_live_smoke() {
         let body = http::get("https://jsonplaceholder.typicode.com/todos/1");
         assert!(body.contains("userId"));
+    }
+
+    // ── Task A3: package import tests ────────────────────────────────────────
+
+    #[test]
+    fn import_date_package_runs() {
+        // date.add is deterministic
+        let out = run_capture_with_pkgs("import \"date\"\ndisplay(date.add(1000, 1));");
+        assert_eq!(out, "1001\n");
+        // date.format with a fixed timestamp
+        let out2 =
+            run_capture_with_pkgs("import \"date\"\ndisplay(date.format(1735689600, \"Y-m-d\"));");
+        assert_eq!(out2, "2025-01-01\n");
+    }
+
+    #[test]
+    fn import_unknown_package_errors() {
+        let r = run_source_with_pkgs("import \"nonexistent_pkg\"\n");
+        assert!(r.unwrap_err().contains("package not found"));
     }
 }

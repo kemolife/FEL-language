@@ -28,6 +28,7 @@ pub struct Interp {
     pub global: Env,
     pub output: Box<dyn Write>,
     pub stdlib_dir: PathBuf,
+    pub packages_dir: PathBuf,
     pub module_cache: ModuleCache,
 }
 
@@ -37,6 +38,7 @@ impl Interp {
             global: env::new_global(),
             output: Box::new(std::io::stdout()),
             stdlib_dir: PathBuf::from("./stdlib"),
+            packages_dir: PathBuf::from("./packages"),
             module_cache: ModuleCache::new(),
         }
     }
@@ -46,6 +48,7 @@ impl Interp {
             global: env::new_global(),
             output,
             stdlib_dir: PathBuf::from("./stdlib"),
+            packages_dir: PathBuf::from("./packages"),
             module_cache: ModuleCache::new(),
         }
     }
@@ -55,6 +58,21 @@ impl Interp {
             global: env::new_global(),
             output,
             stdlib_dir,
+            packages_dir: PathBuf::from("./packages"),
+            module_cache: ModuleCache::new(),
+        }
+    }
+
+    pub fn new_with_dirs(
+        output: Box<dyn Write>,
+        stdlib_dir: PathBuf,
+        packages_dir: PathBuf,
+    ) -> Self {
+        Interp {
+            global: env::new_global(),
+            output,
+            stdlib_dir,
+            packages_dir,
             module_cache: ModuleCache::new(),
         }
     }
