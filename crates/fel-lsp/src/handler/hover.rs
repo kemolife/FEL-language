@@ -31,8 +31,7 @@ fn describe_symbol(name: &str, prog: &fel_ast::Program) -> Option<String> {
             symbols::SymKind::Interface => format!("interface: {}", name),
             symbols::SymKind::Method    => format!("method: {} {}", name, sym.detail),
             symbols::SymKind::Variable  => format!("variable: {}", name),
-            symbols::SymKind::Function  => format!("function: {}({})", name,
-                sigs.get(name).map(|p| p.join(", ")).unwrap_or_default()),
+            symbols::SymKind::Function  => format!("function: {}", name),
             symbols::SymKind::Field     => format!("field: {}", name),
         };
         return Some(desc);

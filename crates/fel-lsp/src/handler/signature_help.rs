@@ -59,6 +59,10 @@ fn identifier_before(text: &str, paren_index: usize) -> Option<String> {
         j -= 1;
     }
     let end = j;
+    // Guard: nothing before the paren (index 0, or only spaces)
+    if end < 0 {
+        return None;
+    }
     // Walk back over identifier chars
     while j >= 0 && {
         let b = bytes[j as usize];
@@ -66,8 +70,9 @@ fn identifier_before(text: &str, paren_index: usize) -> Option<String> {
     } {
         j -= 1;
     }
+    // j is now one before the first ident char; start is the first ident char
     let start = (j + 1) as usize;
-    let end_usize = end as usize + 1;
+    let end_usize = end as usize + 1; // safe: end >= 0 after the guard above
     if start >= end_usize {
         return None;
     }
@@ -92,7 +97,7 @@ pub fn handle(params: &serde_json::Value, docs: &DocumentStore) -> Value {
         None    => return Value::Null,
     };
 
-    let user_sigs = ast.map(|p| symbols::function_signatures(p)).unwrap_or_default();
+    let user_sigs = ast.map(symbols::function_signatures).unwrap_or_default();
     let builtin = builtin_sigs();
 
     let param_names: Vec<String> = if let Some(params_vec) = user_sigs.get(&name) {

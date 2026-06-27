@@ -163,4 +163,19 @@ mod tests {
         assert!(names.contains(&"x".to_string()));
         assert!(names.contains(&"P".to_string()));
     }
+
+    /// Regression test: open-paren at column 0 (no identifier before it) must
+    /// return Null without panicking.  Before the fix, `identifier_before`
+    /// computed `end as usize + 1` with `end == -1_isize`, wrapping to
+    /// `usize::MAX + 1` and panicking on overflow in debug builds.
+    #[test]
+    fn signature_help_no_ident_before_paren_returns_null() {
+        let mut s = document::DocumentStore::new();
+        // Bare open-paren at column 0 — no identifier precedes it.
+        s.open("u", "(\n".into());
+        // Cursor is inside the parens (line 0, col 1).
+        let res = handler::signature_help::handle(&pos_params("u", 0, 1), &s);
+        assert_eq!(res, serde_json::Value::Null,
+            "expected Null for paren with no preceding identifier");
+    }
 }

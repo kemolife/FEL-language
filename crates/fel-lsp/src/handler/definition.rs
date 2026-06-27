@@ -34,9 +34,7 @@ pub fn handle(params: &serde_json::Value, docs: &DocumentStore) -> serde_json::V
         }
         let before = decl.line < usage_line
             || (decl.line == usage_line && decl.col <= usage_col);
-        if before {
-            best = Some(decl);
-        } else if best.is_none() {
+        if before || best.is_none() {
             best = Some(decl);
         }
     }
