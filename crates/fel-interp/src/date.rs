@@ -158,13 +158,15 @@ fn parse_time_part(s: &str) -> Option<(i64, i64, i64)> {
 }
 
 /// Return the absolute difference between two timestamps in seconds.
+/// Uses i128 to avoid overflow panics on extreme values (e.g., i64::MIN and i64::MAX).
 pub fn diff(a: i64, b: i64) -> i64 {
-    (b - a).abs()
+    ((b as i128) - (a as i128)).unsigned_abs().min(i64::MAX as u128) as i64
 }
 
 /// Add `secs` seconds to a timestamp.
+/// Saturates on overflow (returns i64::MAX if overflow would occur).
 pub fn add(ts: i64, secs: i64) -> i64 {
-    ts + secs
+    ts.saturating_add(secs)
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -187,5 +189,30 @@ mod tests {
     #[test]
     fn format_epoch() {
         assert_eq!(format(0, "Y-m-d H:i:s"), "1970-01-01 00:00:00");
+    }
+
+    #[test]
+    fn diff_normal() {
+        assert_eq!(diff(1000, 5000), 4000);
+        assert_eq!(diff(5000, 1000), 4000);
+    }
+
+    #[test]
+    fn diff_extreme() {
+        // diff(i64::MIN, i64::MAX) must not panic and clamp to i64::MAX
+        let result = diff(i64::MIN, i64::MAX);
+        assert_eq!(result, i64::MAX);
+    }
+
+    #[test]
+    fn add_normal() {
+        assert_eq!(add(1000, 86400), 87400);
+    }
+
+    #[test]
+    fn add_saturate() {
+        // add(i64::MAX, 1) must not panic and saturate to i64::MAX
+        let result = add(i64::MAX, 1);
+        assert_eq!(result, i64::MAX);
     }
 }
