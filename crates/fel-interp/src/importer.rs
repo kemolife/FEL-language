@@ -48,10 +48,7 @@ pub fn load_module(import_path: &str, interp: &mut Interp) -> EvalResult {
 
     // Bare name with no slash → package import
     if !import_path.contains('/') {
-        let pkg_index = interp
-            .packages_dir
-            .join(import_path)
-            .join("index.fel");
+        let pkg_index = interp.packages_dir.join(import_path).join("index.fel");
         if !pkg_index.exists() {
             return Err(Signal::Error(format!(
                 "import: package not found: \"{}\"",

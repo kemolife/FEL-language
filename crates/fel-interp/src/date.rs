@@ -160,7 +160,9 @@ fn parse_time_part(s: &str) -> Option<(i64, i64, i64)> {
 /// Return the absolute difference between two timestamps in seconds.
 /// Uses i128 to avoid overflow panics on extreme values (e.g., i64::MIN and i64::MAX).
 pub fn diff(a: i64, b: i64) -> i64 {
-    ((b as i128) - (a as i128)).unsigned_abs().min(i64::MAX as u128) as i64
+    ((b as i128) - (a as i128))
+        .unsigned_abs()
+        .min(i64::MAX as u128) as i64
 }
 
 /// Add `secs` seconds to a timestamp.

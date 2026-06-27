@@ -1,10 +1,10 @@
 pub mod builtins;
 pub mod date;
 pub mod display;
-pub mod http;
 pub mod env;
 pub mod eval;
 pub mod generator;
+pub mod http;
 pub mod importer;
 pub mod operator;
 pub mod signal;
@@ -1322,7 +1322,10 @@ mod tests {
     #[test]
     fn date_builtins_via_interpreter() {
         // date_format is a registered builtin
-        assert_eq!(run_capture("display(date_format(1735689600, \"Y-m-d\"));"), "2025-01-01\n");
+        assert_eq!(
+            run_capture("display(date_format(1735689600, \"Y-m-d\"));"),
+            "2025-01-01\n"
+        );
         assert_eq!(run_capture("display(date_add(1000, 1));"), "1001\n");
     }
 
