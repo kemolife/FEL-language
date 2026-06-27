@@ -6,6 +6,7 @@ use inkwell::builder::Builder;
 use inkwell::context::Context;
 use inkwell::module::Module;
 use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
+use std::collections::HashMap;
 
 pub struct Codegen<'ctx> {
     context: &'ctx Context,
@@ -17,6 +18,7 @@ pub struct Codegen<'ctx> {
     label: u64,
     in_user_fn: bool,
     root_count: u32,
+    user_fns: HashMap<String, (Vec<String>, fel_ast::Block)>,
 }
 
 impl<'ctx> Codegen<'ctx> {
@@ -36,6 +38,7 @@ impl<'ctx> Codegen<'ctx> {
             label: 0,
             in_user_fn: false,
             root_count: 0,
+            user_fns: HashMap::new(),
         }
     }
 
@@ -52,12 +55,32 @@ impl<'ctx> Codegen<'ctx> {
     }
 
     pub fn compile(&mut self, program: &Program) -> Result<(), CompileError> {
+        self.collect_functions(program);
+
+        // declare + define each user function first (so calls, incl. recursion, resolve)
+        let names: Vec<String> = self.user_fns.keys().cloned().collect();
+        for name in &names {
+            self.declare_user_fn(name);
+        }
+        for name in &names {
+            self.compile_user_fn(name)?;
+        }
+
         // fel_main body
         let entry = self.context.append_basic_block(self.fel_main, "entry");
         self.builder.position_at_end(entry);
 
         for stmt in &program.stmts {
+            // skip `let name = fn(...)` — compiled as functions above
+            if let Stmt::Let { value: Some(Expr::Func { .. }), .. } = stmt {
+                continue;
+            }
             self.compile_stmt(stmt)?;
+        }
+
+        if self.root_count > 0 {
+            let n = self.root_count;
+            self.pop_roots(n)?;
         }
 
         let zero = self.context.i32_type().const_int(0, false);
@@ -65,6 +88,160 @@ impl<'ctx> Codegen<'ctx> {
 
         self.add_main_wrapper()?;
         Ok(())
+    }
+
+    fn collect_functions(&mut self, program: &Program) {
+        for stmt in &program.stmts {
+            if let Stmt::Let { name, value: Some(Expr::Func { params, body, .. }), .. } = stmt {
+                self.user_fns.insert(name.clone(), (params.clone(), body.clone()));
+            }
+        }
+    }
+
+    fn declare_user_fn(&mut self, name: &str) {
+        let (params, _) = &self.user_fns[name];
+        let ptr_t = self.ptr_t();
+        let param_types: Vec<inkwell::types::BasicMetadataTypeEnum> =
+            params.iter().map(|_| ptr_t.into()).collect();
+        let fn_ty = ptr_t.fn_type(&param_types, false);
+        self.module.add_function(&format!("fel_fn_{name}"), fn_ty, None);
+    }
+
+    fn compile_user_fn(&mut self, name: &str) -> Result<(), CompileError> {
+        let (params, body) = self.user_fns[name].clone();
+        let func = self.module.get_function(&format!("fel_fn_{name}")).unwrap();
+        let entry = self.context.append_basic_block(func, "entry");
+
+        let saved_in_fn = self.in_user_fn;
+        self.in_user_fn = true;
+        self.symbols.push();
+        self.builder.position_at_end(entry);
+
+        // bind params: copy incoming arg into an alloca slot
+        for (i, p) in params.iter().enumerate() {
+            let lbl = self.next_label();
+            let slot = self.builder
+                .build_alloca(self.ptr_t(), &format!("arg_{}_{}", p, lbl))
+                .map_err(|e| self.err(e))?;
+            let arg = func.get_nth_param(i as u32).unwrap();
+            self.builder.build_store(slot, arg).map_err(|e| self.err(e))?;
+            self.symbols.define(p, slot);
+        }
+
+        self.compile_return_position_block(&body)?;
+
+        self.symbols.pop();
+        self.in_user_fn = saved_in_fn;
+        Ok(())
+    }
+
+    fn emit_return(&mut self, val: Option<BasicValueEnum<'ctx>>) -> Result<(), CompileError> {
+        let v = match val {
+            Some(v) => v,
+            None => self.call_ptr(self.rt.val_null, &[])?,
+        };
+        self.builder.build_return(Some(&v)).map_err(|e| self.err(e))?;
+        Ok(())
+    }
+
+    fn compile_return_position_block(&mut self, block: &Block) -> Result<(), CompileError> {
+        self.symbols.push();
+        let n = block.stmts.len();
+        if n == 0 {
+            self.emit_return(None)?;
+        } else {
+            for s in &block.stmts[..n - 1] {
+                self.compile_stmt(s)?;
+            }
+            self.compile_return_position_stmt(&block.stmts[n - 1])?;
+        }
+        self.symbols.pop();
+        Ok(())
+    }
+
+    fn compile_return_position_stmt(&mut self, stmt: &Stmt) -> Result<(), CompileError> {
+        match stmt {
+            Stmt::Expr { expr, .. } => self.compile_return_position_expr(expr),
+            Stmt::Return { value, .. } => {
+                let v = match value {
+                    Some(e) => Some(self.compile_expr(e)?),
+                    None => None,
+                };
+                self.emit_return(v)
+            }
+            other => {
+                self.compile_stmt(other)?;
+                self.emit_return(None)
+            }
+        }
+    }
+
+    fn compile_return_position_expr(&mut self, expr: &Expr) -> Result<(), CompileError> {
+        if let Expr::If { cond, then, alt, .. } = expr {
+            let cond_v = self.compile_expr(cond)?;
+            let truthy = self.call_ptr_to_i8(self.rt.is_truthy, &[cond_v.into()])?;
+            let cond_bool = self
+                .builder
+                .build_int_truncate(truthy, self.context.bool_type(), "cb")
+                .map_err(|e| self.err(e))?;
+            let func = self.current_fn();
+            let n = self.next_label();
+            let then_bb = self.context.append_basic_block(func, &format!("rt_then_{n}"));
+            let else_bb = self.context.append_basic_block(func, &format!("rt_else_{n}"));
+            self.builder
+                .build_conditional_branch(cond_bool, then_bb, else_bb)
+                .map_err(|e| self.err(e))?;
+
+            self.builder.position_at_end(then_bb);
+            self.compile_return_position_block(then)?;
+
+            self.builder.position_at_end(else_bb);
+            match alt {
+                Some(a) => self.compile_return_position_block(a)?,
+                None => self.emit_return(None)?,
+            }
+            return Ok(());
+        }
+        let v = self.compile_expr(expr)?;
+        self.emit_return(Some(v))
+    }
+
+    fn compile_user_call(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        arity: usize,
+    ) -> Result<BasicValueEnum<'ctx>, CompileError> {
+        let func = self.module.get_function(&format!("fel_fn_{name}")).unwrap();
+        let mut arg_vals: Vec<BasicValueEnum<'ctx>> = Vec::new();
+        let mut rooted = 0u32;
+        for a in args {
+            let v = self.compile_expr(a)?;
+            arg_vals.push(v);
+            // keep evaluated args alive while later args allocate
+            let lbl = self.next_label();
+            let slot = self.builder
+                .build_alloca(self.ptr_t(), &format!("argroot_{}", lbl))
+                .map_err(|e| self.err(e))?;
+            self.builder.build_store(slot, v).map_err(|e| self.err(e))?;
+            self.call_void(self.rt.gc_push_root, &[slot.into()])?;
+            rooted += 1;
+        }
+        while arg_vals.len() < arity {
+            arg_vals.push(self.call_ptr(self.rt.val_null, &[])?);
+        }
+        arg_vals.truncate(arity);
+        let meta: Vec<inkwell::values::BasicMetadataValueEnum<'ctx>> =
+            arg_vals.iter().map(|v| (*v).into()).collect();
+        let res = self
+            .builder
+            .build_call(func, &meta, "callres")
+            .map_err(|e| self.err(e))?
+            .try_as_basic_value()
+            .basic()
+            .ok_or_else(|| CompileError::new("user fn returned void", 0))?;
+        self.pop_roots(rooted)?;
+        Ok(res)
     }
 
     fn add_main_wrapper(&mut self) -> Result<(), CompileError> {
@@ -304,6 +481,14 @@ impl<'ctx> Codegen<'ctx> {
                     self.call_void(self.rt.display, &[v.into()])?;
                 }
                 return self.call_ptr(self.rt.val_null, &[]);
+            }
+        }
+        // user-defined function call
+        if let Expr::Ident(name, _) = func {
+            if let Some((params, _body)) = self.user_fns.get(name) {
+                let arity = params.len();
+                let name = name.clone();
+                return self.compile_user_call(&name, args, arity);
             }
         }
         Err(CompileError::unsupported("call to non-display function", line))

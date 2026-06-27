@@ -95,3 +95,20 @@ fn array_literal_emits_new_and_push() {
     assert!(ir.contains("fel_arr_new"), "no arr_new:\n{ir}");
     assert!(ir.contains("fel_arr_push"), "no arr_push:\n{ir}");
 }
+
+#[test]
+fn user_function_defined_and_called() {
+    let ir = ir("let add = fn(a, b) { a + b }; display(add(2, 3));");
+    assert!(ir.contains("define") && ir.contains("@fel_fn_add"), "no fel_fn_add:\n{ir}");
+    assert!(ir.contains("call") && ir.contains("@fel_fn_add"), "add not called:\n{ir}");
+}
+
+#[test]
+fn recursive_function_compiles() {
+    let src = "let fib = fn(n) { if (n < 2) { n } else { fib(n - 1) + fib(n - 2) } }; display(fib(10));";
+    let ir = ir(src);
+    assert!(ir.contains("@fel_fn_fib"), "no fib fn:\n{ir}");
+    // recursion: fib body calls fib
+    let calls = ir.matches("@fel_fn_fib").count();
+    assert!(calls >= 3, "expected fib def + recursive calls, got {calls}:\n{ir}");
+}
