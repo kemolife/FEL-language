@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 
+use crate::display::format_float;
 use crate::env::Env;
 use crate::signal::EvalResult;
 
@@ -93,6 +94,85 @@ impl Value {
             Value::Str(s)  => Some(HashKey::Str(s.to_string())),
             Value::Bool(b) => Some(HashKey::Bool(*b)),
             _              => None,
+        }
+    }
+
+    /// Return a human-readable representation of the value, mirroring each
+    /// PHP `*Object::inspect()` method exactly.
+    pub fn inspect(&self) -> String {
+        match self {
+            Value::Int(n)    => n.to_string(),
+            Value::Float(f)  => format_float(*f),
+            Value::Str(s)    => s.to_string(),
+            Value::Bool(b)   => if *b { "true".to_string() } else { "false".to_string() },
+            Value::Null      => "null".to_string(),
+
+            Value::Array(rc) => {
+                let els: Vec<String> = rc.borrow().iter().map(|e| e.inspect()).collect();
+                format!("[{}]", els.join(", "))
+            }
+
+            Value::Hash(rc) => {
+                let parts: Vec<String> = rc
+                    .borrow()
+                    .iter()
+                    .map(|(k, v)| {
+                        let ks = match k {
+                            HashKey::Int(n)  => n.to_string(),
+                            HashKey::Str(s)  => s.clone(),
+                            HashKey::Bool(b) => if *b { "true".to_string() } else { "false".to_string() },
+                        };
+                        format!("{}: {}", ks, v.inspect())
+                    })
+                    .collect();
+                format!("{{{}}}", parts.join(", "))
+            }
+
+            Value::StructInstance(rc) => {
+                let inst = rc.borrow();
+                let parts: Vec<String> = inst
+                    .fields
+                    .iter()
+                    .map(|(name, val)| format!("{}: {}", name, val.inspect()))
+                    .collect();
+                format!("{}{{{}}}", inst.ty.name, parts.join(", "))
+            }
+
+            Value::StructType(rc) => {
+                format!("struct {} {{ {} }}", rc.name, rc.fields.join(", "))
+            }
+
+            Value::Interface(rc) => {
+                format!("interface {} {{ {} }}", rc.name, rc.methods.join(", "))
+            }
+
+            Value::Function(rc) => {
+                let params = rc.params.join(", ");
+                format!("fn({}) {{\n...\n}}", params)
+            }
+
+            Value::Builtin(rc) => {
+                format!("builtin: {}", rc.name)
+            }
+        }
+    }
+
+    /// Return the type name string for this value, mirroring PHP's
+    /// `ObjectType` enum variants.
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Value::Int(_)            => "INTEGER",
+            Value::Float(_)          => "FLOAT",
+            Value::Str(_)            => "STRING",
+            Value::Bool(_)           => "BOOLEAN",
+            Value::Null              => "NULL",
+            Value::Array(_)          => "ARRAY",
+            Value::Hash(_)           => "HASH",
+            Value::Function(_)       => "FUNCTION",
+            Value::Builtin(_)        => "BUILTIN",
+            Value::StructType(_)     => "STRUCT",
+            Value::StructInstance(_) => "STRUCT_INSTANCE",
+            Value::Interface(_)      => "INTERFACE",
         }
     }
 }
