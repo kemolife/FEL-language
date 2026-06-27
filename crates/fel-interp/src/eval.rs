@@ -513,16 +513,12 @@ impl Interp {
                         }
                         "take" => {
                             if arg_vals.len() != 2 {
-                                return Err(Signal::Error(
-                                    "take: want 2 args (seq, n)".into(),
-                                ));
+                                return Err(Signal::Error("take: want 2 args (seq, n)".into()));
                             }
                             let n = match &arg_vals[1] {
                                 Value::Int(n) => *n,
                                 _ => {
-                                    return Err(Signal::Error(
-                                        "take: arg 2 must be INTEGER".into(),
-                                    ))
+                                    return Err(Signal::Error("take: arg 2 must be INTEGER".into()))
                                 }
                             };
                             if n < 0 {

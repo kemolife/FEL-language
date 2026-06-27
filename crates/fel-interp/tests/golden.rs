@@ -267,8 +267,7 @@ fn golden_11_generators() {
 fn golden_15_generators_errors() {
     let got = run_example("15_generators_errors").expect("15_generators_errors should not error");
     assert_eq!(
-        got,
-        "[0, 1, 2, 3, 4]\n[1, 4, 9, 16]\n5\ndivision by zero\n",
+        got, "[0, 1, 2, 3, 4]\n[1, 4, 9, 16]\n5\ndivision by zero\n",
         "15_generators_errors golden output mismatch"
     );
 }

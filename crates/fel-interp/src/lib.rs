@@ -1026,19 +1026,34 @@ mod tests {
     #[test]
     fn lazy_range_via_take_and_to_array() {
         // lazy_range(0,5) → take 3 → [0, 1, 2]; to_array(lazy_range(100,103)) → [100, 101, 102]
-        assert_eq!(run_capture("display(take(lazy_range(0,5), 3));"), "[0, 1, 2]\n");
-        assert_eq!(run_capture("display(to_array(lazy_range(100,103)));"), "[100, 101, 102]\n");
+        assert_eq!(
+            run_capture("display(take(lazy_range(0,5), 3));"),
+            "[0, 1, 2]\n"
+        );
+        assert_eq!(
+            run_capture("display(to_array(lazy_range(100,103)));"),
+            "[100, 101, 102]\n"
+        );
     }
 
     #[test]
     fn count_from_is_infinite_but_take_bounds_it() {
-        assert_eq!(run_capture("display(take(count_from(1), 4));"), "[1, 2, 3, 4]\n");
-        assert_eq!(run_capture("display(take(count_from(0, 2), 5));"), "[0, 2, 4, 6, 8]\n");
+        assert_eq!(
+            run_capture("display(take(count_from(1), 4));"),
+            "[1, 2, 3, 4]\n"
+        );
+        assert_eq!(
+            run_capture("display(take(count_from(0, 2), 5));"),
+            "[0, 2, 4, 6, 8]\n"
+        );
     }
 
     #[test]
     fn for_in_over_lazy_range() {
-        assert_eq!(run_capture("for (n in lazy_range(0,3)) { display(n); }"), "0\n1\n2\n");
+        assert_eq!(
+            run_capture("for (n in lazy_range(0,3)) { display(n); }"),
+            "0\n1\n2\n"
+        );
     }
 
     #[test]
@@ -1052,7 +1067,10 @@ mod tests {
 
     #[test]
     fn take_on_array_still_works() {
-        assert_eq!(run_capture("display(take([10,20,30,40], 2));"), "[10, 20]\n");
+        assert_eq!(
+            run_capture("display(take([10,20,30,40], 2));"),
+            "[10, 20]\n"
+        );
     }
 
     // ── Task 3: user generator tests (G-Task 3) ──────────────────────────────
@@ -1108,7 +1126,10 @@ mod tests {
 
         // Empty block — no yield
         let empty_block = fel_ast::Block { stmts: vec![] };
-        assert!(!contains_yield(&empty_block), "empty block should not contain yield");
+        assert!(
+            !contains_yield(&empty_block),
+            "empty block should not contain yield"
+        );
     }
 
     #[test]

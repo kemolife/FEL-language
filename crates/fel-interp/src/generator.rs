@@ -101,14 +101,10 @@ pub fn contains_yield(block: &fel_ast::Block) -> bool {
 fn stmt_contains_yield(stmt: &fel_ast::Stmt) -> bool {
     match stmt {
         // Let / Assign / Throw / Return — check their value expression
-        fel_ast::Stmt::Let { value, .. } => {
-            value.as_ref().is_some_and(expr_contains_yield)
-        }
+        fel_ast::Stmt::Let { value, .. } => value.as_ref().is_some_and(expr_contains_yield),
         fel_ast::Stmt::Assign { value, .. } => expr_contains_yield(value),
         fel_ast::Stmt::Throw { value, .. } => expr_contains_yield(value),
-        fel_ast::Stmt::Return { value, .. } => {
-            value.as_ref().is_some_and(expr_contains_yield)
-        }
+        fel_ast::Stmt::Return { value, .. } => value.as_ref().is_some_and(expr_contains_yield),
         // Expression statements
         fel_ast::Stmt::Expr { expr, .. } => expr_contains_yield(expr),
         // Import / StructDef / InterfaceDef / Break / Continue have no yield
@@ -143,7 +139,9 @@ fn expr_contains_yield(expr: &fel_ast::Expr) -> bool {
         fel_ast::Expr::Infix { left, right, .. } => {
             expr_contains_yield(left) || expr_contains_yield(right)
         }
-        fel_ast::Expr::If { cond, then, alt, .. } => {
+        fel_ast::Expr::If {
+            cond, then, alt, ..
+        } => {
             expr_contains_yield(cond)
                 || contains_yield(then)
                 || alt.as_ref().is_some_and(contains_yield)
@@ -174,11 +172,7 @@ fn expr_contains_yield(expr: &fel_ast::Expr) -> bool {
                         || expr_contains_yield(&arm.result)
                 })
         }
-        fel_ast::Expr::Try {
-            body,
-            handler,
-            ..
-        } => contains_yield(body) || contains_yield(handler),
+        fel_ast::Expr::Try { body, handler, .. } => contains_yield(body) || contains_yield(handler),
     }
 }
 
@@ -189,8 +183,15 @@ fn expr_contains_yield(expr: &fel_ast::Expr) -> bool {
 /// iterator positioned at the start.
 #[derive(Debug)]
 pub enum GenFactory {
-    LazyRange { start: i64, end: i64, step: i64 },
-    CountFrom { start: i64, step: i64 },
+    LazyRange {
+        start: i64,
+        end: i64,
+        step: i64,
+    },
+    CountFrom {
+        start: i64,
+        step: i64,
+    },
     /// User-defined generator function.  The `env` already has the call
     /// arguments bound (by `apply` in eval.rs before returning the factory).
     UserFn {
@@ -237,7 +238,11 @@ impl GenIter {
     pub fn next(&mut self, interp: &mut crate::eval::Interp) -> Option<Value> {
         match self {
             GenIter::Range { cur, end, step } => {
-                let done = if *step > 0 { *cur >= *end } else { *cur <= *end };
+                let done = if *step > 0 {
+                    *cur >= *end
+                } else {
+                    *cur <= *end
+                };
                 if done {
                     return None;
                 }
@@ -300,41 +305,43 @@ impl std::fmt::Debug for UserGen {
 impl UserGen {
     /// Construct a fresh `UserGen` for the given body and environment.
     pub fn new(body: Rc<fel_ast::Block>, env: crate::env::Env) -> Self {
-        let co = Coroutine::new(move |yielder: &UserYielder, first_input: *mut crate::eval::Interp| {
-            // SAFETY: push_yielder requires the pointer to remain valid until the
-            // matching pop_yielder.  `yielder` lives on the coroutine's own stack
-            // for the entire duration of this closure (from coroutine entry until
-            // this closure returns).  pop_yielder is called in all exit paths
-            // (normal and error) before the closure returns, satisfying the
-            // invariant.  Because this is cooperative same-thread scheduling, the
-            // driver is suspended inside `co.resume(…)` for the entire time this
-            // closure is running; no concurrent access to the thread-local is
-            // possible.
-            unsafe { push_yielder(yielder as *const UserYielder) };
+        let co = Coroutine::new(
+            move |yielder: &UserYielder, first_input: *mut crate::eval::Interp| {
+                // SAFETY: push_yielder requires the pointer to remain valid until the
+                // matching pop_yielder.  `yielder` lives on the coroutine's own stack
+                // for the entire duration of this closure (from coroutine entry until
+                // this closure returns).  pop_yielder is called in all exit paths
+                // (normal and error) before the closure returns, satisfying the
+                // invariant.  Because this is cooperative same-thread scheduling, the
+                // driver is suspended inside `co.resume(…)` for the entire time this
+                // closure is running; no concurrent access to the thread-local is
+                // possible.
+                unsafe { push_yielder(yielder as *const UserYielder) };
 
-            // SAFETY: first_input is `interp as *mut Interp` from the first
-            // `co.resume(…)` call in `next()`.  The caller (`next`) borrows
-            // `interp` for the duration of the `co.resume` call, so the pointer
-            // is valid here.  The Interp is not moved or dropped while the
-            // coroutine is executing.
-            let interp = unsafe { &mut *first_input };
+                // SAFETY: first_input is `interp as *mut Interp` from the first
+                // `co.resume(…)` call in `next()`.  The caller (`next`) borrows
+                // `interp` for the duration of the `co.resume` call, so the pointer
+                // is valid here.  The Interp is not moved or dropped while the
+                // coroutine is executing.
+                let interp = unsafe { &mut *first_input };
 
-            // Eval the block.  Ignore any non-Error signals (Return/Break/Continue)
-            // since they have no meaningful semantics for a generator body's
-            // return value (the generator produces values via yield, not return).
-            // Signal::Error is stored and causes iteration to stop.
-            let result = interp.eval_block_pub(&body, &env);
+                // Eval the block.  Ignore any non-Error signals (Return/Break/Continue)
+                // since they have no meaningful semantics for a generator body's
+                // return value (the generator produces values via yield, not return).
+                // Signal::Error is stored and causes iteration to stop.
+                let result = interp.eval_block_pub(&body, &env);
 
-            // Clean up the yielder stack entry before returning.
-            pop_yielder();
+                // Clean up the yielder stack entry before returning.
+                pop_yielder();
 
-            if let Err(Signal::Error(_msg)) = result {
-                // Error is recorded by the outer wrapper via the `done` flag;
-                // the coroutine simply returns here, which makes the next
-                // `co.resume` return `CoroutineResult::Return(())`.
-                // The caller (next()) checks `done` so it won't resume again.
-            }
-        });
+                if let Err(Signal::Error(_msg)) = result {
+                    // Error is recorded by the outer wrapper via the `done` flag;
+                    // the coroutine simply returns here, which makes the next
+                    // `co.resume` return `CoroutineResult::Return(())`.
+                    // The caller (next()) checks `done` so it won't resume again.
+                }
+            },
+        );
 
         UserGen {
             co: Some(co),
