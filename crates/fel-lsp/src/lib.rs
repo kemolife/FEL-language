@@ -91,13 +91,25 @@ mod tests {
 
     #[test]
     fn locator_finds_identifier() {
-        // line index 1 (0-based) is "let add = fn(a, b) { a + b };"; the `a` in `a + b`
         let (p, _e) = fel_parser::parse(SRC);
-        // find some Ident; pick the `a` usage inside the body. Its column is known-ish;
-        // assert that querying a position on that line over an ident returns Some.
+        // Smoke-check let_names while we have the program.
         let got = symbols::let_names(&p);
         assert!(got.contains(&"x".to_string()) && got.contains(&"add".to_string()));
-        // identifier_at on the 'x' usage position (none here) — just assert off-token is None:
+        // Off-token query must return None.
         assert!(locator::identifier_at(&p, 100, 100).is_none());
+    }
+
+    #[test]
+    fn locator_positive_ident() {
+        // Source: "foo\n" — `foo` is an expression statement on line 1, col 1 (1-based
+        // lexer). After the 0-based conversion in identifier_at: line0=0, col0=0, len=3.
+        // Querying col=1 is inside the span [0..3], so Some("foo") must be returned.
+        let src = "foo\n";
+        let (p, _e) = fel_parser::parse(src);
+        assert_eq!(locator::identifier_at(&p, 0, 0), Some("foo".to_string())); // start
+        assert_eq!(locator::identifier_at(&p, 0, 1), Some("foo".to_string())); // middle
+        assert_eq!(locator::identifier_at(&p, 0, 3), Some("foo".to_string())); // end (col0+len)
+        assert!(locator::identifier_at(&p, 0, 4).is_none()); // past the token
+        assert!(locator::identifier_at(&p, 1, 0).is_none()); // wrong line
     }
 }

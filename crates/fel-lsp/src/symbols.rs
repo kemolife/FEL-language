@@ -278,34 +278,16 @@ fn collect_decls_in_expr(expr: &Expr, out: &mut Vec<Decl>) {
 
 /// Struct fields `{label, kind:5}` and method names `{label, kind:2}` (deduped,
 /// insertion order preserved).
+///
+/// Like PHP `memberNames()`, this walks the ENTIRE AST (including function bodies
+/// and nested blocks), not just top-level statements.
 pub fn member_names(program: &Program) -> Vec<Value> {
     // Use Vec + linear search to preserve insertion order without extra deps.
     let mut fields: Vec<String> = Vec::new();
     let mut methods: Vec<String> = Vec::new();
 
     for stmt in &program.stmts {
-        match stmt {
-            Stmt::StructDef { fields: fs, .. } => {
-                for f in fs {
-                    if !fields.contains(f) {
-                        fields.push(f.clone());
-                    }
-                }
-            }
-            Stmt::InterfaceDef { methods: ms, .. } => {
-                for m in ms {
-                    if !methods.contains(m) {
-                        methods.push(m.clone());
-                    }
-                }
-            }
-            Stmt::MethodDef { name, .. } => {
-                if !methods.contains(name) {
-                    methods.push(name.clone());
-                }
-            }
-            _ => {}
-        }
+        collect_member_names_in_stmt(stmt, &mut fields, &mut methods);
     }
 
     let mut out = Vec::new();
@@ -318,26 +300,253 @@ pub fn member_names(program: &Program) -> Vec<Value> {
     out
 }
 
+fn collect_member_names_in_stmt(
+    stmt: &Stmt,
+    fields: &mut Vec<String>,
+    methods: &mut Vec<String>,
+) {
+    match stmt {
+        Stmt::StructDef { fields: fs, .. } => {
+            for f in fs {
+                if !fields.contains(f) {
+                    fields.push(f.clone());
+                }
+            }
+        }
+        Stmt::InterfaceDef { methods: ms, .. } => {
+            for m in ms {
+                if !methods.contains(m) {
+                    methods.push(m.clone());
+                }
+            }
+        }
+        Stmt::MethodDef { name, body, .. } => {
+            if !methods.contains(name) {
+                methods.push(name.clone());
+            }
+            collect_member_names_in_block(body, fields, methods);
+        }
+        Stmt::Let { value, .. } => {
+            if let Some(expr) = value {
+                collect_member_names_in_expr(expr, fields, methods);
+            }
+        }
+        Stmt::Assign { value, .. } => collect_member_names_in_expr(value, fields, methods),
+        Stmt::Return { value, .. } => {
+            if let Some(e) = value {
+                collect_member_names_in_expr(e, fields, methods);
+            }
+        }
+        Stmt::Throw { value, .. } => collect_member_names_in_expr(value, fields, methods),
+        Stmt::Expr { expr, .. } => collect_member_names_in_expr(expr, fields, methods),
+        Stmt::Import { .. } | Stmt::Break { .. } | Stmt::Continue { .. } => {}
+    }
+}
+
+fn collect_member_names_in_block(
+    block: &Block,
+    fields: &mut Vec<String>,
+    methods: &mut Vec<String>,
+) {
+    for stmt in &block.stmts {
+        collect_member_names_in_stmt(stmt, fields, methods);
+    }
+}
+
+fn collect_member_names_in_expr(
+    expr: &Expr,
+    fields: &mut Vec<String>,
+    methods: &mut Vec<String>,
+) {
+    match expr {
+        Expr::Func { body, .. } => collect_member_names_in_block(body, fields, methods),
+        Expr::If { cond, then, alt, .. } => {
+            collect_member_names_in_expr(cond, fields, methods);
+            collect_member_names_in_block(then, fields, methods);
+            if let Some(b) = alt {
+                collect_member_names_in_block(b, fields, methods);
+            }
+        }
+        Expr::While { cond, body, .. } => {
+            collect_member_names_in_expr(cond, fields, methods);
+            collect_member_names_in_block(body, fields, methods);
+        }
+        Expr::ForIn { iter, body, .. } => {
+            collect_member_names_in_expr(iter, fields, methods);
+            collect_member_names_in_block(body, fields, methods);
+        }
+        Expr::Call { func, args, .. } => {
+            collect_member_names_in_expr(func, fields, methods);
+            for a in args {
+                collect_member_names_in_expr(a, fields, methods);
+            }
+        }
+        Expr::Infix { left, right, .. } => {
+            collect_member_names_in_expr(left, fields, methods);
+            collect_member_names_in_expr(right, fields, methods);
+        }
+        Expr::Prefix { right, .. } => collect_member_names_in_expr(right, fields, methods),
+        Expr::Array { elements, .. } => {
+            for e in elements {
+                collect_member_names_in_expr(e, fields, methods);
+            }
+        }
+        Expr::Hash { pairs, .. } => {
+            for (k, v) in pairs {
+                collect_member_names_in_expr(k, fields, methods);
+                collect_member_names_in_expr(v, fields, methods);
+            }
+        }
+        Expr::Index { left, index, .. } => {
+            collect_member_names_in_expr(left, fields, methods);
+            collect_member_names_in_expr(index, fields, methods);
+        }
+        Expr::StructLit { fields: fs, .. } => {
+            for (_, v) in fs {
+                collect_member_names_in_expr(v, fields, methods);
+            }
+        }
+        Expr::Match { subject, arms, .. } => {
+            collect_member_names_in_expr(subject, fields, methods);
+            for arm in arms {
+                if let Some(p) = &arm.pattern {
+                    collect_member_names_in_expr(p, fields, methods);
+                }
+                collect_member_names_in_expr(&arm.result, fields, methods);
+            }
+        }
+        Expr::Yield { value, .. } => collect_member_names_in_expr(value, fields, methods),
+        Expr::Try { body, handler, .. } => {
+            collect_member_names_in_block(body, fields, methods);
+            collect_member_names_in_block(handler, fields, methods);
+        }
+        Expr::Ident(..)
+        | Expr::Int(..)
+        | Expr::Float(..)
+        | Expr::Str(..)
+        | Expr::Bool(..)
+        | Expr::Null(..) => {}
+    }
+}
+
 // ---------------------------------------------------------------------------
 // function_signatures
 // ---------------------------------------------------------------------------
 
 /// Map of function name → ordered param names.
-/// Covers top-level `let name = fn(...)` bindings and method definitions.
+/// Covers `let name = fn(...)` bindings and method definitions anywhere in the
+/// AST (like PHP `functionSignatures()` which uses the recursive `walk()`).
 pub fn function_signatures(program: &Program) -> BTreeMap<String, Vec<String>> {
     let mut sigs = BTreeMap::new();
     for stmt in &program.stmts {
-        match stmt {
-            Stmt::Let { name, value: Some(Expr::Func { params, .. }), .. } => {
-                sigs.insert(name.clone(), params.clone());
-            }
-            Stmt::MethodDef { name, params, .. } => {
-                sigs.insert(name.clone(), params.clone());
-            }
-            _ => {}
-        }
+        collect_sigs_in_stmt(stmt, &mut sigs);
     }
     sigs
+}
+
+fn collect_sigs_in_stmt(stmt: &Stmt, sigs: &mut BTreeMap<String, Vec<String>>) {
+    match stmt {
+        Stmt::Let { name, value: Some(Expr::Func { params, .. }), .. } => {
+            sigs.insert(name.clone(), params.clone());
+        }
+        Stmt::Let { value: Some(expr), .. } => collect_sigs_in_expr(expr, sigs),
+        Stmt::MethodDef { name, params, body, .. } => {
+            sigs.insert(name.clone(), params.clone());
+            collect_sigs_in_block(body, sigs);
+        }
+        Stmt::Assign { value, .. } => collect_sigs_in_expr(value, sigs),
+        Stmt::Return { value, .. } => {
+            if let Some(e) = value {
+                collect_sigs_in_expr(e, sigs);
+            }
+        }
+        Stmt::Throw { value, .. } => collect_sigs_in_expr(value, sigs),
+        Stmt::Expr { expr, .. } => collect_sigs_in_expr(expr, sigs),
+        Stmt::StructDef { .. }
+        | Stmt::InterfaceDef { .. }
+        | Stmt::Import { .. }
+        | Stmt::Break { .. }
+        | Stmt::Continue { .. }
+        | Stmt::Let { value: None, .. } => {}
+    }
+}
+
+fn collect_sigs_in_block(block: &Block, sigs: &mut BTreeMap<String, Vec<String>>) {
+    for stmt in &block.stmts {
+        collect_sigs_in_stmt(stmt, sigs);
+    }
+}
+
+fn collect_sigs_in_expr(expr: &Expr, sigs: &mut BTreeMap<String, Vec<String>>) {
+    match expr {
+        Expr::Func { body, .. } => collect_sigs_in_block(body, sigs),
+        Expr::If { cond, then, alt, .. } => {
+            collect_sigs_in_expr(cond, sigs);
+            collect_sigs_in_block(then, sigs);
+            if let Some(b) = alt {
+                collect_sigs_in_block(b, sigs);
+            }
+        }
+        Expr::While { cond, body, .. } => {
+            collect_sigs_in_expr(cond, sigs);
+            collect_sigs_in_block(body, sigs);
+        }
+        Expr::ForIn { iter, body, .. } => {
+            collect_sigs_in_expr(iter, sigs);
+            collect_sigs_in_block(body, sigs);
+        }
+        Expr::Call { func, args, .. } => {
+            collect_sigs_in_expr(func, sigs);
+            for a in args {
+                collect_sigs_in_expr(a, sigs);
+            }
+        }
+        Expr::Infix { left, right, .. } => {
+            collect_sigs_in_expr(left, sigs);
+            collect_sigs_in_expr(right, sigs);
+        }
+        Expr::Prefix { right, .. } => collect_sigs_in_expr(right, sigs),
+        Expr::Array { elements, .. } => {
+            for e in elements {
+                collect_sigs_in_expr(e, sigs);
+            }
+        }
+        Expr::Hash { pairs, .. } => {
+            for (k, v) in pairs {
+                collect_sigs_in_expr(k, sigs);
+                collect_sigs_in_expr(v, sigs);
+            }
+        }
+        Expr::Index { left, index, .. } => {
+            collect_sigs_in_expr(left, sigs);
+            collect_sigs_in_expr(index, sigs);
+        }
+        Expr::StructLit { fields, .. } => {
+            for (_, v) in fields {
+                collect_sigs_in_expr(v, sigs);
+            }
+        }
+        Expr::Match { subject, arms, .. } => {
+            collect_sigs_in_expr(subject, sigs);
+            for arm in arms {
+                if let Some(p) = &arm.pattern {
+                    collect_sigs_in_expr(p, sigs);
+                }
+                collect_sigs_in_expr(&arm.result, sigs);
+            }
+        }
+        Expr::Yield { value, .. } => collect_sigs_in_expr(value, sigs),
+        Expr::Try { body, handler, .. } => {
+            collect_sigs_in_block(body, sigs);
+            collect_sigs_in_block(handler, sigs);
+        }
+        Expr::Ident(..)
+        | Expr::Int(..)
+        | Expr::Float(..)
+        | Expr::Str(..)
+        | Expr::Bool(..)
+        | Expr::Null(..) => {}
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -369,11 +578,8 @@ fn collect_let_names_in_stmt(stmt: &Stmt, seen: &mut Vec<String>) {
             }
         }
         Stmt::Assign { value, .. } => collect_let_names_in_expr(value, seen),
-        Stmt::Return { value, .. } => {
-            if let Some(e) = value {
-                collect_let_names_in_expr(e, seen);
-            }
-        }
+        Stmt::Return { value: Some(e), .. } => collect_let_names_in_expr(e, seen),
+        Stmt::Return { value: None, .. } => {}
         Stmt::Throw { value, .. } => collect_let_names_in_expr(value, seen),
         Stmt::MethodDef { body, .. } => collect_let_names_in_block(body, seen),
         Stmt::Expr { expr, .. } => collect_let_names_in_expr(expr, seen),

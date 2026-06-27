@@ -42,6 +42,10 @@ fn collect_in_stmt(stmt: &Stmt, out: &mut Vec<(String, Span)>) {
                 collect_in_expr(expr, out);
             }
         }
+        // Known limitation: `Stmt::Assign.name` is a bare String with no span, so the
+        // assignment LHS cannot be located. Similarly, declaration names in Let/MethodDef/
+        // StructDef/InterfaceDef carry no per-identifier span — only `Expr::Ident` is
+        // locatable. This is a structural constraint of the Rust AST.
         Stmt::Assign { value, .. } => {
             collect_in_expr(value, out);
         }
