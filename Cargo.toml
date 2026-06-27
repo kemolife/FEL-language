@@ -8,6 +8,7 @@ members = [
     "crates/fel-runtime",
     "crates/fel-compiler",
     "crates/fel-cli",
+    "crates/fel-lsp",
 ]
 
 [workspace.package]
