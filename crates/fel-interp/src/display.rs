@@ -37,9 +37,16 @@ pub fn format_float(f: f64) -> String {
 
     let abs = f.abs();
     // floor(log10(abs)) gives the exponent for the leading digit.
-    let exp = abs.log10().floor() as i32;
+    // `log10` can mis-round at exact powers of 10 (e.g. log10(1000.0) ≈
+    // 2.9999999…), so clamp by one step in each direction.
+    let mut exp = abs.log10().floor() as i32;
+    if 10f64.powi(exp + 1) <= abs {
+        exp += 1;
+    } else if 10f64.powi(exp) > abs {
+        exp -= 1;
+    }
 
-    let s = if exp >= -4 && exp < PRECISION {
+    let s = if (-4..PRECISION).contains(&exp) {
         // Fixed notation: (PRECISION - 1 - exp) fractional digits.
         let frac_digits = (PRECISION - 1 - exp).max(0) as usize;
         let raw = format!("{:.prec$}", f, prec = frac_digits);
