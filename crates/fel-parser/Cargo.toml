@@ -1,0 +1,12 @@
+[package]
+name = "fel-parser"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+fel-token = { path = "../fel-token" }
+fel-lexer = { path = "../fel-lexer" }
+fel-ast = { path = "../fel-ast" }
+
+[dev-dependencies]
+insta = { version = "1", features = ["glob"] }
