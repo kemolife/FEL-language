@@ -2,8 +2,6 @@
 
 **FEL** (Flexible Evaluated Language) — a small, dynamically-typed scripting language implemented entirely in Rust. It features Go-style structs/methods/interfaces, closures, generators, match expressions, and try/catch error handling, with a tree-walking interpreter for the full language and an LLVM-backed native compiler for numeric-heavy workloads.
 
-> FEL was originally implemented in PHP; it has since been fully reimplemented in Rust.
-
 ## Build
 
 **Interpreter and LSP only** (no extra dependencies):
