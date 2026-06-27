@@ -1117,6 +1117,22 @@ mod tests {
         assert!(r.unwrap_err().contains("yield outside of a generator"));
     }
 
+    // Regression test: nested generators must not corrupt the yielder stack.
+    // Before the fix, the inner generator's suspended yielder stayed on top of
+    // the thread-local stack, so the outer generator's `yield x` called suspend
+    // on the WRONG (already-suspended) coroutine → undefined behavior / crash.
+    // After the fix, each `yield` pops its own yielder, suspends, then pushes it
+    // back, keeping the invariant "top of stack = currently-running coroutine".
+    #[test]
+    fn nested_generator_outer_yields_from_inner() {
+        let src = r#"
+            let inner = fn() { let i = 0; while (i < 3) { yield i; i = i + 1; } };
+            let outer = fn() { for (x in inner()) { yield x * 10; } };
+            display(to_array(outer()));
+        "#;
+        assert_eq!(run_capture(src), "[0, 10, 20]\n");
+    }
+
     // ── Task 9: integer overflow panic-safety tests ───────────────────────────
 
     /// i64::MAX + 1 must not panic — it should promote to Float.

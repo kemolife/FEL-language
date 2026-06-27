@@ -680,30 +680,64 @@ impl Interp {
             //
             // If there is no active generator coroutine on the thread-local
             // yielder stack, this is a `yield` at the top level — error.
+            //
+            // INVARIANT: the TOP of the yielder stack is always the yielder of
+            // the CURRENTLY-RUNNING coroutine.  A suspended coroutine must NOT
+            // have its yielder on the stack while control is elsewhere.
+            //
+            // When an outer generator drives an inner generator (for-in over a
+            // nested user-generator), the inner coroutine runs, pushes its
+            // yielder, and suspends — leaving its yielder on top.  If we then
+            // naively read the top and call suspend from the OUTER coroutine's
+            // yield expression, we'd call suspend on the INNER (already-
+            // suspended) coroutine — undefined behavior.
+            //
+            // Fix: bracket each suspend with pop-before / push-after so that
+            // while this coroutine is suspended the stack top belongs to whoever
+            // resumes next (the driver, or an outer coroutine).
             Expr::Yield { value, .. } => {
                 let val = self.eval_expr(value, env)?;
-                match crate::generator::current_yielder() {
-                    None => Err(Signal::Error(
-                        "yield outside of a generator function".into(),
-                    )),
-                    Some(yielder_ptr) => {
-                        // SAFETY: yielder_ptr was pushed onto the thread-local stack
-                        // by the currently-running UserGen coroutine closure.  The
-                        // Yielder lives on the coroutine's own stack and remains
-                        // valid for the entire duration of the coroutine's execution
-                        // (from push_yielder to pop_yielder, both in the coroutine
-                        // closure).  This code is running INSIDE the coroutine (the
-                        // driver is suspended inside co.resume(…)), so the pointer is
-                        // currently valid.  Cooperative same-thread scheduling ensures
-                        // that the driver cannot be running concurrently.
-                        // suspend() returns the *mut Interp passed by the NEXT resume.
-                        // We ignore the return value because the thread-local yielder
-                        // stack entry is already set for any future Yield expressions
-                        // in the same coroutine invocation.
-                        let _next_interp = unsafe { (*yielder_ptr).suspend(val) };
-                        Ok(Value::Null)
+                // Step 1: pop THIS coroutine's yielder off the stack.
+                // current_yielder() + pop_yielder() are paired: pop_yielder
+                // always removes the top, which is us (the running coroutine).
+                let yptr = match crate::generator::current_yielder() {
+                    None => {
+                        return Err(Signal::Error(
+                            "yield outside of a generator function".into(),
+                        ))
                     }
-                }
+                    Some(ptr) => ptr,
+                };
+                // Pop before suspend so the stack is correct while we are
+                // suspended: whoever runs next sees their own yielder on top.
+                crate::generator::pop_yielder();
+
+                // SAFETY:
+                // * `yptr` was pushed onto the thread-local stack by the
+                //   currently-running UserGen coroutine closure (push_yielder in
+                //   generator.rs).  The Yielder lives on the coroutine's own
+                //   stack and is valid for the entire duration of the coroutine
+                //   body (from push_yielder until the matching pop_yielder in the
+                //   coroutine closure on return).
+                // * We are executing INSIDE that coroutine right now (the driver
+                //   is suspended inside co.resume(…)); no other thread can touch
+                //   this Yielder (cooperative same-thread scheduling).
+                // * We just popped our entry from the thread-local stack, so
+                //   while we are suspended the stack correctly reflects the
+                //   currently-running coroutine (our caller or the driver).
+                // * After suspend returns we push our yielder back, restoring the
+                //   invariant for any subsequent yield or nested call inside this
+                //   coroutine body.
+                // * suspend() returns the *mut Interp passed by the NEXT resume;
+                //   we ignore it because the pointer passed on first resume is
+                //   reused for all resumes of the same Interp instance.
+                let _next_interp = unsafe { (*yptr).suspend(val) };
+
+                // Step 2: we have been resumed; push our yielder back on top so
+                // the stack invariant holds again for the rest of our body.
+                unsafe { crate::generator::push_yielder(yptr) };
+
+                Ok(Value::Null)
             }
         }
     }

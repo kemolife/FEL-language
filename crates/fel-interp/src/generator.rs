@@ -67,12 +67,15 @@ thread_local! {
 /// # SAFETY
 /// The caller guarantees that `ptr` will remain valid until the matching
 /// `pop_yielder` call, i.e., for the duration of the coroutine body execution.
-unsafe fn push_yielder(ptr: *const UserYielder) {
+/// The caller must also ensure that `ptr` points to the CURRENTLY-RUNNING
+/// coroutine's yielder, preserving the invariant that the stack top is always
+/// the running coroutine.
+pub(crate) unsafe fn push_yielder(ptr: *const UserYielder) {
     YIELDERS.with(|s| s.borrow_mut().push(ptr));
 }
 
 /// Pop the top yielder pointer from the thread-local stack.
-fn pop_yielder() {
+pub(crate) fn pop_yielder() {
     YIELDERS.with(|s| {
         s.borrow_mut().pop();
     });
