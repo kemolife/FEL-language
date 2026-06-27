@@ -2,4 +2,4 @@
 source: crates/fel-parser/tests/corpus.rs
 expression: program.to_string()
 ---
-let a = 7;let b = 3;display((a + b))display((a - b))display((a * b))display((a / b))display((a % b))let pi = 3.14;let r = 2;display(((pi * r) * r))let sum = 0;let i = 1;while(i <= 5) sum = (sum + i);i = (i + 1);display(sum)let n = 17;if((n % 2) == 0) display(0) else display(1)
+let a = 7;let b = 3;display((a + b))display((a - b))display((a * b))display((a / b))display((a % b))let pi = 3.14;let r = 2.0;display(((pi * r) * r))let sum = 0;let i = 1;while(i <= 5) sum = (sum + i);i = (i + 1);display(sum)let n = 17;if((n % 2) == 0) display(0) else display(1)

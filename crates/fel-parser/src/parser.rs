@@ -339,7 +339,7 @@ impl Parser {
     fn parse_integer_literal(&mut self) -> Option<Expr> {
         let tok = self.stream.cur().clone();
         match tok.literal.parse::<i64>() {
-            Ok(v) => Some(Expr::Int(v, tok.span)),
+            Ok(v) => Some(Expr::Int(v, tok.literal.clone(), tok.span)),
             Err(_) => {
                 self.add_error(format!("could not parse {} as integer", tok.literal), &tok);
                 None
@@ -350,7 +350,7 @@ impl Parser {
     fn parse_float_literal(&mut self) -> Option<Expr> {
         let tok = self.stream.cur().clone();
         match tok.literal.parse::<f64>() {
-            Ok(v) => Some(Expr::Float(v, tok.span)),
+            Ok(v) => Some(Expr::Float(v, tok.literal.clone(), tok.span)),
             Err(_) => {
                 self.add_error(format!("could not parse {} as float", tok.literal), &tok);
                 None
@@ -376,7 +376,9 @@ impl Parser {
         let priority = precedence_of(tok.ty);
         self.stream.next();
         let right = self.parse_expression(priority);
-        // PHP stores possibly-null right; mirror by substituting Null on failure.
+        // DELIBERATE: PHP's InfixExpression stores a literal null node when the right operand is
+        // absent (error path). We mirror that here with Expr::Null rather than propagating None.
+        // Do not "fix" this to return None — it would diverge from PHP on malformed input.
         let right = right.unwrap_or(Expr::Null(tok.span));
         Expr::Infix {
             op,
@@ -786,8 +788,8 @@ impl Parser {
 fn expr_span(e: &Expr) -> Span {
     match e {
         Expr::Ident(_, s)
-        | Expr::Int(_, s)
-        | Expr::Float(_, s)
+        | Expr::Int(_, _, s)
+        | Expr::Float(_, _, s)
         | Expr::Str(_, s)
         | Expr::Bool(_, s)
         | Expr::Null(s) => *s,

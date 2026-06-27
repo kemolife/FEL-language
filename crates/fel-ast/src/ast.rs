@@ -73,8 +73,8 @@ pub enum Stmt {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Ident(String, Span),
-    Int(i64, Span),
-    Float(f64, Span),
+    Int(i64, String, Span),
+    Float(f64, String, Span),
     Str(String, Span),
     Bool(bool, Span),
     Null(Span),

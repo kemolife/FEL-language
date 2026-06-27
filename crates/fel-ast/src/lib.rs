@@ -18,8 +18,8 @@ mod tests {
             name: "x".into(),
             value: Some(Expr::Infix {
                 op: "+".into(),
-                left: Box::new(Expr::Int(1, sp())),
-                right: Box::new(Expr::Int(2, sp())),
+                left: Box::new(Expr::Int(1, "1".into(), sp())),
+                right: Box::new(Expr::Int(2, "2".into(), sp())),
                 span: sp(),
             }),
             span: sp(),
@@ -31,20 +31,26 @@ mod tests {
     fn display_index_and_call_and_array() {
         let call = Expr::Call {
             func: Box::new(Expr::Ident("f".into(), sp())),
-            args: vec![Expr::Int(1, sp()), Expr::Int(2, sp())],
+            args: vec![
+                Expr::Int(1, "1".into(), sp()),
+                Expr::Int(2, "2".into(), sp()),
+            ],
             span: sp(),
         };
         assert_eq!(call.to_string(), "f(1, 2)");
 
         let idx = Expr::Index {
             left: Box::new(Expr::Ident("a".into(), sp())),
-            index: Box::new(Expr::Int(0, sp())),
+            index: Box::new(Expr::Int(0, "0".into(), sp())),
             span: sp(),
         };
         assert_eq!(idx.to_string(), "(a[0])");
 
         let arr = Expr::Array {
-            elements: vec![Expr::Int(1, sp()), Expr::Int(2, sp())],
+            elements: vec![
+                Expr::Int(1, "1".into(), sp()),
+                Expr::Int(2, "2".into(), sp()),
+            ],
             span: sp(),
         };
         assert_eq!(arr.to_string(), "[1, 2]");
@@ -56,7 +62,7 @@ mod tests {
             subject: Box::new(Expr::Ident("c".into(), sp())),
             arms: vec![
                 MatchArm {
-                    pattern: Some(Expr::Int(1, sp())),
+                    pattern: Some(Expr::Int(1, "1".into(), sp())),
                     result: Expr::Str("one".into(), sp()),
                 },
                 MatchArm {

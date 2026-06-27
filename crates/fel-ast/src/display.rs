@@ -76,8 +76,8 @@ impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Expr::Ident(name, _) => write!(f, "{}", name),
-            Expr::Int(v, _) => write!(f, "{}", v),
-            Expr::Float(v, _) => write!(f, "{}", v),
+            Expr::Int(_, lit, _) => write!(f, "{}", lit),
+            Expr::Float(_, lit, _) => write!(f, "{}", lit),
             Expr::Str(s, _) => write!(f, "{}", s),
             Expr::Bool(b, _) => write!(f, "{}", if *b { "true" } else { "false" }),
             Expr::Null(_) => write!(f, "null"),
