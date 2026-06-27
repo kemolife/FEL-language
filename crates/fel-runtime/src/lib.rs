@@ -80,8 +80,9 @@ unsafe fn free_payload(v: *mut FelVal) {
             if !s.is_null() {
                 let sref = &mut *s;
                 if !sref.data.is_null() {
-                    // data: Vec<u8> of capacity len+1 leaked via into_raw_parts
-                    drop(Vec::from_raw_parts(sref.data, (sref.len as usize) + 1, (sref.len as usize) + 1));
+                    // data was allocated via into_boxed_slice(), so capacity == len+1 exactly.
+                    let len = (sref.len as usize) + 1;
+                    drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(sref.data, len)));
                 }
                 drop(Box::from_raw(s));
             }
@@ -150,9 +151,8 @@ pub unsafe extern "C" fn fel_str_new(data: *const u8, len: i64) -> *mut FelVal {
         buf.extend_from_slice(std::slice::from_raw_parts(data, n));
     }
     buf.push(0); // NUL terminator
-    // leak the buffer; freed in free_payload
-    let data_ptr = buf.as_mut_ptr();
-    std::mem::forget(buf);
+    // Shrink to an exact allocation so capacity == len+1; freed via Box<[u8]> in free_payload.
+    let data_ptr = Box::into_raw(buf.into_boxed_slice()) as *mut u8;
     let s = Box::into_raw(Box::new(FelStr { len, data: data_ptr }));
     let val = gc_new_val();
     (*val).tag = TAG_STRING;
@@ -165,11 +165,13 @@ pub unsafe extern "C" fn fel_str_new(data: *const u8, len: i64) -> *mut FelVal {
 pub extern "C" fn fel_arr_new(capacity: i64) -> *mut FelArr {
     let cap = if capacity > 0 { capacity } else { 4 } as usize;
     let mut data = Vec::<*mut FelVal>::with_capacity(cap);
+    // Read the ACTUAL allocated capacity (may exceed `cap` due to allocator rounding).
+    let actual_cap = data.capacity();
     let data_ptr = data.as_mut_ptr();
     std::mem::forget(data);
     Box::into_raw(Box::new(FelArr {
         len: 0,
-        cap: cap as i64,
+        cap: actual_cap as i64,
         data: data_ptr,
     }))
 }
@@ -182,10 +184,12 @@ pub unsafe extern "C" fn fel_arr_push(arr: *mut FelArr, val: *mut FelVal) {
         let new_cap = old_cap * 2;
         let mut v = Vec::from_raw_parts(a.data, a.len as usize, old_cap);
         v.reserve(new_cap - old_cap);
+        // Read the ACTUAL allocated capacity (may exceed new_cap due to allocator rounding).
+        let actual_cap = v.capacity();
         let data_ptr = v.as_mut_ptr();
         std::mem::forget(v);
         a.data = data_ptr;
-        a.cap = new_cap as i64;
+        a.cap = actual_cap as i64;
     }
     *a.data.offset(a.len as isize) = val;
     a.len += 1;
@@ -357,8 +361,7 @@ pub extern "C" fn fel_gc_shutdown() {
 #[no_mangle]
 pub extern "C" fn fel_gc_collect() {
     unsafe {
-        for i in 0..ROOT_SP {
-            let slot = ROOT_STACK[i];
+        for &slot in ROOT_STACK.iter().take(ROOT_SP) {
             if !slot.is_null() && !(*slot).is_null() {
                 gc_mark(*slot);
             }
@@ -442,6 +445,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::approx_constant)]
     fn float_arithmetic() {
         let _guard = TEST_LOCK.lock().unwrap();
         unsafe {
