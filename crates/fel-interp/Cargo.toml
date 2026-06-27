@@ -1,0 +1,9 @@
+[package]
+name = "fel-interp"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+fel-ast = { path = "../fel-ast" }
+fel-parser = { path = "../fel-parser" }
+indexmap = "2"
