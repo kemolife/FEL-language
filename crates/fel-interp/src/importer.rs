@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::env;
 use crate::eval::Interp;
@@ -9,13 +9,14 @@ use crate::value::Value;
 // ── Module cache ──────────────────────────────────────────────────────────────
 
 /// Per-interpreter import cache: maps import path → resolved module Value.
+#[derive(Default)]
 pub struct ModuleCache {
     entries: HashMap<String, Value>,
 }
 
 impl ModuleCache {
     pub fn new() -> Self {
-        ModuleCache { entries: HashMap::new() }
+        Self::default()
     }
 
     pub fn get(&self, path: &str) -> Option<&Value> {
@@ -90,7 +91,7 @@ pub fn load_module(import_path: &str, interp: &mut Interp) -> EvalResult {
 
 // ── Path resolution ───────────────────────────────────────────────────────────
 
-fn resolve(import_path: &str, stdlib_dir: &PathBuf) -> Option<PathBuf> {
+fn resolve(import_path: &str, stdlib_dir: &Path) -> Option<PathBuf> {
     if let Some(name) = import_path.strip_prefix("stdlib/") {
         let path = stdlib_dir.join(format!("{}.fel", name));
         if path.exists() { Some(path) } else { None }

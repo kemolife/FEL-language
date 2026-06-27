@@ -62,7 +62,7 @@ pub fn run_source(src: &str, out: &mut impl std::io::Write) -> Result<(), String
 fn run_source_with_stdlib(
     src: &str,
     out: &mut impl std::io::Write,
-    stdlib_dir: &PathBuf,
+    stdlib_dir: &std::path::Path,
 ) -> Result<(), String> {
     let (program, errors) = fel_parser::parse(src);
     if !errors.is_empty() {
@@ -75,7 +75,7 @@ fn run_source_with_stdlib(
     let buf_clone = buf.clone();
     let mut interp = eval::Interp::new_with_stdlib(
         Box::new(SharedWriter(buf_clone)),
-        stdlib_dir.clone(),
+        stdlib_dir.to_path_buf(),
     );
     let result = match interp.eval_program(&program) {
         Ok(_)                           => Ok(()),
