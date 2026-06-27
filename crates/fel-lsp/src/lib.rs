@@ -213,4 +213,28 @@ mod tests {
         assert_eq!(res, serde_json::Value::Null,
             "expected Null for paren with no preceding identifier");
     }
+
+    /// Regression test: a request method sent WITHOUT an "id" field must NOT
+    /// panic.  Before the fix, `id.unwrap()` would panic when the client omitted
+    /// the id field.  After the fix the server replies with `"id":null` and
+    /// keeps running.  The test completing without a panic IS the assertion;
+    /// we additionally confirm the output contains `"id":null`.
+    #[test]
+    fn dispatch_request_without_id_does_not_panic() {
+        use std::io::Cursor;
+        // A hover request deliberately missing the "id" field.
+        let msg = serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/hover",
+            "params": {"textDocument": {"uri": "u"}, "position": {"line": 0, "character": 0}}
+        });
+        let input = jsonrpc::encode(&msg);
+        let reader = Cursor::new(input.into_bytes());
+        let mut out: Vec<u8> = Vec::new();
+        run(reader, &mut out); // must not panic
+        let text = String::from_utf8(out).unwrap();
+        // Server should have replied with "id":null rather than crashing.
+        assert!(text.contains("\"id\":null"),
+            "expected id:null in reply, got: {}", text);
+    }
 }

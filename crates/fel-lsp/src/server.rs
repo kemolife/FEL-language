@@ -35,7 +35,8 @@ impl<W: Write> Server<W> {
 
     pub fn dispatch(&mut self, msg: &serde_json::Value) {
         let method = msg["method"].as_str().unwrap_or("");
-        let id = msg.get("id");
+        // Extract id as an owned Value: absent id becomes null (matches PHP `$id = $msg['id'] ?? null`).
+        let id = msg.get("id").cloned().unwrap_or(serde_json::Value::Null);
         let params = &msg["params"];
 
         match method {
@@ -50,7 +51,7 @@ impl<W: Write> Server<W> {
                         "signatureHelpProvider": {"triggerCharacters": ["(", ","]}
                     }
                 });
-                self.reply(id.unwrap(), &caps);
+                self.reply(&id, &caps);
             }
 
             "initialized" => {
@@ -66,9 +67,12 @@ impl<W: Write> Server<W> {
 
             "textDocument/didChange" => {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or("").to_string();
-                let text = params["contentChanges"][0]["text"].as_str().unwrap_or("").to_string();
-                self.docs.update(&uri, text);
-                self.publish_diagnostics(&uri);
+                // Guard: only update if a text change is actually present — never blank the
+                // document on a malformed message (matches PHP full-sync expectation).
+                if let Some(text) = params["contentChanges"][0]["text"].as_str() {
+                    self.docs.update(&uri, text.to_string());
+                    self.publish_diagnostics(&uri);
+                }
             }
 
             "textDocument/didClose" => {
@@ -78,31 +82,31 @@ impl<W: Write> Server<W> {
 
             "textDocument/hover" => {
                 let result = handler::hover::handle(params, &self.docs);
-                self.reply(id.unwrap(), &result);
+                self.reply(&id, &result);
             }
 
             "textDocument/completion" => {
                 let result = handler::completion::handle(params, &self.docs);
-                self.reply(id.unwrap(), &result);
+                self.reply(&id, &result);
             }
 
             "textDocument/definition" => {
                 let result = handler::definition::handle(params, &self.docs);
-                self.reply(id.unwrap(), &result);
+                self.reply(&id, &result);
             }
 
             "textDocument/documentSymbol" => {
                 let result = handler::document_symbol::handle(params, &self.docs);
-                self.reply(id.unwrap(), &result);
+                self.reply(&id, &result);
             }
 
             "textDocument/signatureHelp" => {
                 let result = handler::signature_help::handle(params, &self.docs);
-                self.reply(id.unwrap(), &result);
+                self.reply(&id, &result);
             }
 
             "shutdown" => {
-                self.reply(id.unwrap(), &serde_json::Value::Null);
+                self.reply(&id, &serde_json::Value::Null);
             }
 
             "exit" => {
@@ -110,10 +114,11 @@ impl<W: Write> Server<W> {
             }
 
             _ => {
-                if let Some(id_val) = id {
+                // Only reply to unknown methods that carried an id (PHP: `if ($id !== null)`).
+                if !id.is_null() {
                     let err = serde_json::json!({
                         "jsonrpc": "2.0",
-                        "id": id_val,
+                        "id": id,
                         "error": {"code": -32601, "message": format!("Method not found: {}", method)}
                     });
                     self.send(&err);
