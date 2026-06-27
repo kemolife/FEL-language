@@ -708,7 +708,10 @@ fn builtin_abs(args: Vec<Value>) -> EvalResult {
         return err("abs: want 1 arg");
     }
     match &args[0] {
-        Value::Int(n) => Ok(Value::Int(n.abs())),
+        Value::Int(n) => match n.checked_abs() {
+            Some(v) => Ok(Value::Int(v)),
+            None => Ok(Value::Float((*n as f64).abs())),
+        },
         Value::Float(f) => Ok(Value::Float(f.abs())),
         _ => err("abs: want INT or FLOAT arg"),
     }

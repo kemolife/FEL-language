@@ -89,20 +89,35 @@ fn to_f64(v: &Value) -> f64 {
 
 fn infix_int(op: &str, lv: i64, rv: i64) -> EvalResult {
     match op {
-        "+" => Ok(Value::Int(lv + rv)),
-        "-" => Ok(Value::Int(lv - rv)),
-        "*" => Ok(Value::Int(lv * rv)),
+        "+" => match lv.checked_add(rv) {
+            Some(v) => Ok(Value::Int(v)),
+            None => Ok(Value::Float(lv as f64 + rv as f64)),
+        },
+        "-" => match lv.checked_sub(rv) {
+            Some(v) => Ok(Value::Int(v)),
+            None => Ok(Value::Float(lv as f64 - rv as f64)),
+        },
+        "*" => match lv.checked_mul(rv) {
+            Some(v) => Ok(Value::Int(v)),
+            None => Ok(Value::Float(lv as f64 * rv as f64)),
+        },
         "/" => {
             if rv == 0 {
                 return Err(Signal::Error("division by zero".into()));
             }
-            Ok(Value::Int(lv / rv)) // Rust i64 division truncates toward zero, same as PHP intdiv
+            match lv.checked_div(rv) {
+                Some(v) => Ok(Value::Int(v)),
+                None => Err(Signal::Error("division overflow".into())),
+            }
         }
         "%" => {
             if rv == 0 {
                 return Err(Signal::Error("division by zero".into()));
             }
-            Ok(Value::Int(lv % rv))
+            match lv.checked_rem(rv) {
+                Some(v) => Ok(Value::Int(v)),
+                None => Err(Signal::Error("division overflow".into())),
+            }
         }
         "<" => Ok(Value::Bool(lv < rv)),
         ">" => Ok(Value::Bool(lv > rv)),
@@ -172,7 +187,10 @@ fn prefix_bang(v: &Value) -> bool {
 
 fn prefix_minus(v: &Value) -> EvalResult {
     match v {
-        Value::Int(n) => Ok(Value::Int(-n)),
+        Value::Int(n) => match n.checked_neg() {
+            Some(v) => Ok(Value::Int(v)),
+            None => Ok(Value::Float(-(*n as f64))),
+        },
         Value::Float(f) => Ok(Value::Float(-f)),
         _ => Err(Signal::Error(format!(
             "unknown operator: -{}",
