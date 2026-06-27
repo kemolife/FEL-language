@@ -2,9 +2,114 @@ pub mod builtins;
 pub mod display;
 pub mod env;
 pub mod eval;
+pub mod importer;
 pub mod operator;
 pub mod signal;
 pub mod value;
+
+use std::path::PathBuf;
+
+// ── Engine ────────────────────────────────────────────────────────────────────
+
+/// Embeddable interpreter engine.
+///
+/// Stdlib-dir resolution order (first hit wins):
+///   1. Set explicitly via `Engine::with_stdlib_dir`.
+///   2. `FEL_STDLIB` environment variable.
+///   3. `./stdlib` relative to the current working directory (CLI fallback).
+pub struct Engine {
+    stdlib_dir: PathBuf,
+}
+
+impl Engine {
+    /// Create an Engine whose stdlib_dir is resolved at construction time.
+    pub fn new() -> Self {
+        Engine { stdlib_dir: resolve_stdlib_dir() }
+    }
+
+    /// Create an Engine with an explicit stdlib directory (used in tests and
+    /// embedders that know the layout at compile time).
+    pub fn with_stdlib_dir(dir: impl Into<PathBuf>) -> Self {
+        Engine { stdlib_dir: dir.into() }
+    }
+
+    /// Run `src`, writing display output to `out`.
+    /// Returns `Err(message)` on parse or runtime errors.
+    pub fn run(&self, src: &str, out: &mut impl std::io::Write) -> Result<(), String> {
+        run_source_with_stdlib(src, out, &self.stdlib_dir)
+    }
+
+    /// Convenience: run `src` and return captured output as a String.
+    pub fn run_capture(&self, src: &str) -> Result<String, String> {
+        let mut buf = Vec::new();
+        self.run(src, &mut buf)?;
+        Ok(String::from_utf8(buf).unwrap_or_default())
+    }
+}
+
+impl Default for Engine {
+    fn default() -> Self { Self::new() }
+}
+
+// ── run_source ────────────────────────────────────────────────────────────────
+
+/// Parse and evaluate `src`, writing display output to `out`.
+/// stdlib_dir is resolved via `resolve_stdlib_dir`.
+pub fn run_source(src: &str, out: &mut impl std::io::Write) -> Result<(), String> {
+    run_source_with_stdlib(src, out, &resolve_stdlib_dir())
+}
+
+fn run_source_with_stdlib(
+    src: &str,
+    out: &mut impl std::io::Write,
+    stdlib_dir: &PathBuf,
+) -> Result<(), String> {
+    let (program, errors) = fel_parser::parse(src);
+    if !errors.is_empty() {
+        let msg = errors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ");
+        return Err(format!("parse error: {}", msg));
+    }
+    // Use a Vec<u8> as the internal buffer (satisfies 'static for Box<dyn Write>),
+    // then drain it to `out` after execution.
+    let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let buf_clone = buf.clone();
+    let mut interp = eval::Interp::new_with_stdlib(
+        Box::new(SharedWriter(buf_clone)),
+        stdlib_dir.clone(),
+    );
+    let result = match interp.eval_program(&program) {
+        Ok(_)                           => Ok(()),
+        Err(signal::Signal::Return(_))  => Ok(()),
+        Err(signal::Signal::Error(m))   => Err(m),
+        Err(other)                      => Err(format!("unexpected signal: {:?}", other)),
+    };
+    // Flush buffered output to the caller's writer regardless of error.
+    let bytes = buf.lock().unwrap().clone();
+    let _ = out.write_all(&bytes);
+    result
+}
+
+/// Resolve the stdlib directory.
+fn resolve_stdlib_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("FEL_STDLIB") {
+        return PathBuf::from(p);
+    }
+    PathBuf::from("./stdlib")
+}
+
+// ── SharedWriter ──────────────────────────────────────────────────────────────
+
+/// An Arc<Mutex<Vec<u8>>> that implements Write + Send + 'static,
+/// suitable for boxing inside Interp::output.
+struct SharedWriter(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for SharedWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+}
 
 #[cfg(test)]
 mod tests {
@@ -746,5 +851,48 @@ mod tests {
         assert!(builtins::lookup("readline").is_some());
         assert!(builtins::lookup("read_file").is_some());
         assert!(builtins::lookup("write_file").is_some());
+    }
+
+    // ── Task 7 tests ──────────────────────────────────────────────────────────
+
+    fn engine_with_real_stdlib() -> Engine {
+        // Locate the repo stdlib/ using CARGO_MANIFEST_DIR at compile time.
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let stdlib = manifest.join("../../stdlib");
+        Engine::with_stdlib_dir(stdlib)
+    }
+
+    #[test]
+    fn stdlib_string_upper_via_import() {
+        // stdlib/string.fel wraps builtins; use string.upper which calls upper().
+        let engine = engine_with_real_stdlib();
+        let out = engine
+            .run_capture(r#"import "stdlib/string"; display(string.upper("hello"));"#)
+            .expect("should not error");
+        assert_eq!(out, "HELLO\n");
+    }
+
+    #[test]
+    fn stdlib_math_pi_via_import() {
+        // stdlib/math.fel exposes math.pi as a float literal.
+        let engine = engine_with_real_stdlib();
+        let out = engine
+            .run_capture(r#"import "stdlib/math"; display(to_str(math.pi));"#)
+            .expect("should not error");
+        // 3.14159265358979 stored as Float; display via to_str then display
+        assert!(out.starts_with("3.14159"), "unexpected output: {}", out);
+    }
+
+    #[test]
+    fn package_import_errors_with_message() {
+        let engine = engine_with_real_stdlib();
+        let err = engine
+            .run_capture(r#"import "http";"#)
+            .expect_err("package import should error");
+        assert!(
+            err.contains("package import not supported"),
+            "unexpected error: {}",
+            err
+        );
     }
 }

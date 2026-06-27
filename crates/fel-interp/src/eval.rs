@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::io::Write;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -8,6 +9,7 @@ use fel_ast::{Block, Expr, Program, Stmt};
 
 use crate::builtins;
 use crate::env::{self, Env};
+use crate::importer::ModuleCache;
 use crate::operator;
 use crate::signal::{EvalResult, Signal};
 use crate::value::{FuncObj, InterfaceObj, StructInstanceObj, StructTypeObj, Value};
@@ -25,15 +27,42 @@ pub fn is_truthy(v: &Value) -> bool {
 pub struct Interp {
     pub global: Env,
     pub output: Box<dyn Write>,
+    pub stdlib_dir: PathBuf,
+    pub module_cache: ModuleCache,
 }
 
 impl Interp {
     pub fn new() -> Self {
-        Interp { global: env::new_global(), output: Box::new(std::io::stdout()) }
+        Interp {
+            global: env::new_global(),
+            output: Box::new(std::io::stdout()),
+            stdlib_dir: PathBuf::from("./stdlib"),
+            module_cache: ModuleCache::new(),
+        }
     }
 
     pub fn with_output(output: Box<dyn Write>) -> Self {
-        Interp { global: env::new_global(), output }
+        Interp {
+            global: env::new_global(),
+            output,
+            stdlib_dir: PathBuf::from("./stdlib"),
+            module_cache: ModuleCache::new(),
+        }
+    }
+
+    pub fn new_with_stdlib(output: Box<dyn Write>, stdlib_dir: PathBuf) -> Self {
+        Interp {
+            global: env::new_global(),
+            output,
+            stdlib_dir,
+            module_cache: ModuleCache::new(),
+        }
+    }
+
+    /// Evaluate a single statement in an explicitly provided environment.
+    /// Used by the importer to run module code in a fresh scope.
+    pub fn eval_stmt_in(&mut self, stmt: &Stmt, env: &Env) -> EvalResult {
+        self.eval_stmt(stmt, env)
     }
 
     /// Evaluate a full program. Unwraps a top-level `Return` signal.
@@ -83,8 +112,13 @@ impl Interp {
 
             Stmt::Expr { expr, .. } => self.eval_expr(expr, env),
 
-            Stmt::Import { .. } => {
-                Err(Signal::Error("import not yet implemented".into()))
+            Stmt::Import { path, .. } => {
+                // Load (and cache) the module.
+                let module_val = crate::importer::load_module(path, self)?;
+                // Bind under the last path component: "stdlib/math" → "math".
+                let binding_name = path.rsplit('/').next().unwrap_or(path);
+                env::set(env, binding_name, module_val);
+                Ok(Value::Null)
             }
 
             // Throw: eval value, turn into Signal::Error
