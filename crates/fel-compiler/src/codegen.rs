@@ -167,6 +167,7 @@ impl<'ctx> Codegen<'ctx> {
             }
             Expr::If { cond, then, alt, .. } => self.compile_if(cond, then, alt.as_ref()),
             Expr::While { cond, body, .. } => self.compile_while(cond, body),
+            Expr::Array { elements, .. } => self.compile_array(elements),
             Expr::Infix { op, left, right, span } => {
                 let l = self.compile_expr(left)?;
                 // spill-root the left operand across RHS evaluation
@@ -306,6 +307,27 @@ impl<'ctx> Codegen<'ctx> {
             }
         }
         Err(CompileError::unsupported("call to non-display function", line))
+    }
+
+    fn compile_array(&mut self, elements: &[Expr]) -> Result<BasicValueEnum<'ctx>, CompileError> {
+        let cap = self.context.i64_type().const_int(elements.len() as u64, false);
+        let arr = self.call_ptr(self.rt.arr_new, &[cap.into()])?;
+
+        // root the array pointer during element construction
+        let lbl = self.next_label();
+        let slot = self.builder
+            .build_alloca(self.ptr_t(), &format!("arr_tmp_{}", lbl))
+            .map_err(|e| self.err(e))?;
+        self.builder.build_store(slot, arr).map_err(|e| self.err(e))?;
+        self.call_void(self.rt.gc_push_root, &[slot.into()])?;
+
+        for el in elements {
+            let v = self.compile_expr(el)?;
+            self.call_void(self.rt.arr_push, &[arr.into(), v.into()])?;
+        }
+
+        self.pop_roots(1)?;
+        Ok(arr)
     }
 
     // ── helpers ──

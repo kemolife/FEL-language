@@ -88,3 +88,10 @@ fn if_without_else_produces_valid_module() {
     fel_compiler::compile_to_object("if (1 == 1) { display(1); }", &tmp)
         .expect("no-else if must produce a valid module");
 }
+
+#[test]
+fn array_literal_emits_new_and_push() {
+    let ir = ir("let xs = [1, 2, 3]; display(xs);");
+    assert!(ir.contains("fel_arr_new"), "no arr_new:\n{ir}");
+    assert!(ir.contains("fel_arr_push"), "no arr_push:\n{ir}");
+}
