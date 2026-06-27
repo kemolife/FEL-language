@@ -1,7 +1,7 @@
 use crate::value::Value;
 
 /// Control-flow signals raised during evaluation.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Signal {
     /// Runtime error with message.
     Error(String),
