@@ -94,7 +94,9 @@ fn collect_in_expr(expr: &Expr, out: &mut Vec<(String, Span)>) {
             collect_in_expr(left, out);
             collect_in_expr(right, out);
         }
-        Expr::If { cond, then, alt, .. } => {
+        Expr::If {
+            cond, then, alt, ..
+        } => {
             collect_in_expr(cond, out);
             collect_in_block(then, out);
             if let Some(b) = alt {

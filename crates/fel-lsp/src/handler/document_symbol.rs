@@ -5,19 +5,19 @@ use serde_json::{json, Value};
 
 fn sym_kind_lsp(kind: &symbols::SymKind) -> u32 {
     match kind {
-        symbols::SymKind::Variable  => 13,
-        symbols::SymKind::Function  => 12,
-        symbols::SymKind::Struct    => 23,
-        symbols::SymKind::Field     => 8,
+        symbols::SymKind::Variable => 13,
+        symbols::SymKind::Function => 12,
+        symbols::SymKind::Struct => 23,
+        symbols::SymKind::Field => 8,
         symbols::SymKind::Interface => 11,
-        symbols::SymKind::Method    => 6,
+        symbols::SymKind::Method => 6,
     }
 }
 
 fn sym_to_lsp(sym: &symbols::Sym) -> Value {
     let (start_line, start_ch) = from_lexer(sym.line, sym.col);
     let start = json!({ "line": start_line, "character": start_ch });
-    let end   = json!({ "line": start_line, "character": start_ch + sym.name.len() as u32 });
+    let end = json!({ "line": start_line, "character": start_ch + sym.name.len() as u32 });
     let range = json!({ "start": start, "end": end });
 
     let mut out = json!({
@@ -44,7 +44,7 @@ pub fn handle(params: &serde_json::Value, docs: &DocumentStore) -> serde_json::V
 
     let prog = match docs.ast(uri).or_else(|| docs.last_good_ast(uri)) {
         Some(p) => p,
-        None    => return json!([]),
+        None => return json!([]),
     };
 
     let syms = symbols::top_level(prog);

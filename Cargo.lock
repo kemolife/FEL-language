@@ -191,6 +191,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "fel-compiler",
+ "fel-lsp",
  "fel-parser",
 ]
 

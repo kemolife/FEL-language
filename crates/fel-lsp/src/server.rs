@@ -2,12 +2,7 @@
 
 use std::io::{BufRead, Write};
 
-use crate::{
-    diagnostics,
-    document::DocumentStore,
-    handler,
-    jsonrpc,
-};
+use crate::{diagnostics, document::DocumentStore, handler, jsonrpc};
 
 pub struct Server<W: Write> {
     docs: DocumentStore,
@@ -59,14 +54,23 @@ impl<W: Write> Server<W> {
             }
 
             "textDocument/didOpen" => {
-                let uri = params["textDocument"]["uri"].as_str().unwrap_or("").to_string();
-                let text = params["textDocument"]["text"].as_str().unwrap_or("").to_string();
+                let uri = params["textDocument"]["uri"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                let text = params["textDocument"]["text"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
                 self.docs.open(&uri, text);
                 self.publish_diagnostics(&uri);
             }
 
             "textDocument/didChange" => {
-                let uri = params["textDocument"]["uri"].as_str().unwrap_or("").to_string();
+                let uri = params["textDocument"]["uri"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
                 // Guard: only update if a text change is actually present — never blank the
                 // document on a malformed message (matches PHP full-sync expectation).
                 if let Some(text) = params["contentChanges"][0]["text"].as_str() {

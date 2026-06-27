@@ -71,7 +71,11 @@ fn sym_for_stmt(stmt: &Stmt) -> Option<Sym> {
             let is_fn = matches!(value, Some(Expr::Func { .. }));
             Some(Sym {
                 name: name.clone(),
-                kind: if is_fn { SymKind::Function } else { SymKind::Variable },
+                kind: if is_fn {
+                    SymKind::Function
+                } else {
+                    SymKind::Variable
+                },
                 line: span.line,
                 col: span.col,
                 detail: if is_fn { "fn".into() } else { "let".into() },
@@ -99,7 +103,11 @@ fn sym_for_stmt(stmt: &Stmt) -> Option<Sym> {
                 children,
             })
         }
-        Stmt::InterfaceDef { name, methods, span } => {
+        Stmt::InterfaceDef {
+            name,
+            methods,
+            span,
+        } => {
             let children = methods
                 .iter()
                 .map(|m| Sym {
@@ -155,21 +163,47 @@ pub fn declarations(program: &Program) -> Vec<Decl> {
 fn collect_decls_in_stmt(stmt: &Stmt, out: &mut Vec<Decl>) {
     match stmt {
         Stmt::Let { name, value, span } => {
-            out.push(Decl { name: name.clone(), line: span.line, col: span.col });
+            out.push(Decl {
+                name: name.clone(),
+                line: span.line,
+                col: span.col,
+            });
             if let Some(expr) = value {
                 collect_decls_in_expr(expr, out);
             }
         }
         Stmt::StructDef { name, span, .. } => {
-            out.push(Decl { name: name.clone(), line: span.line, col: span.col });
+            out.push(Decl {
+                name: name.clone(),
+                line: span.line,
+                col: span.col,
+            });
         }
         Stmt::InterfaceDef { name, span, .. } => {
-            out.push(Decl { name: name.clone(), line: span.line, col: span.col });
+            out.push(Decl {
+                name: name.clone(),
+                line: span.line,
+                col: span.col,
+            });
         }
-        Stmt::MethodDef { name, params, body, span, .. } => {
-            out.push(Decl { name: name.clone(), line: span.line, col: span.col });
+        Stmt::MethodDef {
+            name,
+            params,
+            body,
+            span,
+            ..
+        } => {
+            out.push(Decl {
+                name: name.clone(),
+                line: span.line,
+                col: span.col,
+            });
             for p in params {
-                out.push(Decl { name: p.clone(), line: span.line, col: span.col });
+                out.push(Decl {
+                    name: p.clone(),
+                    line: span.line,
+                    col: span.col,
+                });
             }
             collect_decls_in_block(body, out);
         }
@@ -202,7 +236,11 @@ fn collect_decls_in_expr(expr: &Expr, out: &mut Vec<Decl>) {
     match expr {
         Expr::Func { params, body, span } => {
             for p in params {
-                out.push(Decl { name: p.clone(), line: span.line, col: span.col });
+                out.push(Decl {
+                    name: p.clone(),
+                    line: span.line,
+                    col: span.col,
+                });
             }
             collect_decls_in_block(body, out);
         }
@@ -217,7 +255,9 @@ fn collect_decls_in_expr(expr: &Expr, out: &mut Vec<Decl>) {
             collect_decls_in_expr(left, out);
             collect_decls_in_expr(right, out);
         }
-        Expr::If { cond, then, alt, .. } => {
+        Expr::If {
+            cond, then, alt, ..
+        } => {
             collect_decls_in_expr(cond, out);
             collect_decls_in_block(then, out);
             if let Some(b) = alt {
@@ -300,11 +340,7 @@ pub fn member_names(program: &Program) -> Vec<Value> {
     out
 }
 
-fn collect_member_names_in_stmt(
-    stmt: &Stmt,
-    fields: &mut Vec<String>,
-    methods: &mut Vec<String>,
-) {
+fn collect_member_names_in_stmt(stmt: &Stmt, fields: &mut Vec<String>, methods: &mut Vec<String>) {
     match stmt {
         Stmt::StructDef { fields: fs, .. } => {
             for f in fs {
@@ -353,14 +389,12 @@ fn collect_member_names_in_block(
     }
 }
 
-fn collect_member_names_in_expr(
-    expr: &Expr,
-    fields: &mut Vec<String>,
-    methods: &mut Vec<String>,
-) {
+fn collect_member_names_in_expr(expr: &Expr, fields: &mut Vec<String>, methods: &mut Vec<String>) {
     match expr {
         Expr::Func { body, .. } => collect_member_names_in_block(body, fields, methods),
-        Expr::If { cond, then, alt, .. } => {
+        Expr::If {
+            cond, then, alt, ..
+        } => {
             collect_member_names_in_expr(cond, fields, methods);
             collect_member_names_in_block(then, fields, methods);
             if let Some(b) = alt {
@@ -446,11 +480,19 @@ pub fn function_signatures(program: &Program) -> BTreeMap<String, Vec<String>> {
 
 fn collect_sigs_in_stmt(stmt: &Stmt, sigs: &mut BTreeMap<String, Vec<String>>) {
     match stmt {
-        Stmt::Let { name, value: Some(Expr::Func { params, .. }), .. } => {
+        Stmt::Let {
+            name,
+            value: Some(Expr::Func { params, .. }),
+            ..
+        } => {
             sigs.insert(name.clone(), params.clone());
         }
-        Stmt::Let { value: Some(expr), .. } => collect_sigs_in_expr(expr, sigs),
-        Stmt::MethodDef { name, params, body, .. } => {
+        Stmt::Let {
+            value: Some(expr), ..
+        } => collect_sigs_in_expr(expr, sigs),
+        Stmt::MethodDef {
+            name, params, body, ..
+        } => {
             sigs.insert(name.clone(), params.clone());
             collect_sigs_in_block(body, sigs);
         }
@@ -480,7 +522,9 @@ fn collect_sigs_in_block(block: &Block, sigs: &mut BTreeMap<String, Vec<String>>
 fn collect_sigs_in_expr(expr: &Expr, sigs: &mut BTreeMap<String, Vec<String>>) {
     match expr {
         Expr::Func { body, .. } => collect_sigs_in_block(body, sigs),
-        Expr::If { cond, then, alt, .. } => {
+        Expr::If {
+            cond, then, alt, ..
+        } => {
             collect_sigs_in_expr(cond, sigs);
             collect_sigs_in_block(then, sigs);
             if let Some(b) = alt {
@@ -596,7 +640,9 @@ fn collect_let_names_in_block(block: &Block, seen: &mut Vec<String>) {
 fn collect_let_names_in_expr(expr: &Expr, seen: &mut Vec<String>) {
     match expr {
         Expr::Func { body, .. } => collect_let_names_in_block(body, seen),
-        Expr::If { cond, then, alt, .. } => {
+        Expr::If {
+            cond, then, alt, ..
+        } => {
             collect_let_names_in_expr(cond, seen);
             collect_let_names_in_block(then, seen);
             if let Some(b) = alt {

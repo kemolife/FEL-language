@@ -89,11 +89,14 @@ mod tests {
     fn symbols_function_signatures_and_members() {
         let (p, _e) = fel_parser::parse(SRC);
         let sigs = symbols::function_signatures(&p);
-        assert_eq!(sigs.get("add").unwrap(), &vec!["a".to_string(), "b".to_string()]);
+        assert_eq!(
+            sigs.get("add").unwrap(),
+            &vec!["a".to_string(), "b".to_string()]
+        );
         assert_eq!(sigs.get("dist").unwrap().len(), 0);
         let members = symbols::member_names(&p);
         let labels: Vec<&str> = members.iter().filter_map(|m| m["label"].as_str()).collect();
-        assert!(labels.contains(&"px"));   // struct field
+        assert!(labels.contains(&"px")); // struct field
         assert!(labels.contains(&"area")); // interface method
         assert!(labels.contains(&"dist")); // method def
     }
@@ -131,11 +134,15 @@ mod tests {
         let mut s = document::DocumentStore::new();
         s.open("u", "let foo = 1;\n".into());
         let res = handler::completion::handle(&pos_params("u", 1, 0), &s);
-        let labels: Vec<String> = res.as_array().unwrap().iter()
-            .map(|i| i["label"].as_str().unwrap().to_string()).collect();
-        assert!(labels.contains(&"let".to_string()));     // keyword
-        assert!(labels.contains(&"display".to_string()));  // builtin
-        assert!(labels.contains(&"foo".to_string()));      // let name
+        let labels: Vec<String> = res
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["label"].as_str().unwrap().to_string())
+            .collect();
+        assert!(labels.contains(&"let".to_string())); // keyword
+        assert!(labels.contains(&"display".to_string())); // builtin
+        assert!(labels.contains(&"foo".to_string())); // let name
     }
 
     #[test]
@@ -144,8 +151,12 @@ mod tests {
         s.open("u", "struct P { a, b }\np.".into());
         // cursor right after the '.' on line 1
         let res = handler::completion::handle(&pos_params("u", 1, 2), &s);
-        let labels: Vec<String> = res.as_array().unwrap().iter()
-            .map(|i| i["label"].as_str().unwrap().to_string()).collect();
+        let labels: Vec<String> = res
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["label"].as_str().unwrap().to_string())
+            .collect();
         assert!(labels.contains(&"a".to_string()));
         assert!(labels.contains(&"b".to_string()));
         assert!(!labels.contains(&"let".to_string())); // not keyword list
@@ -166,8 +177,12 @@ mod tests {
         let mut s = document::DocumentStore::new();
         s.open("u", "let x = 1;\nstruct P { a }\n".into());
         let res = handler::document_symbol::handle(&pos_params("u", 0, 0), &s);
-        let names: Vec<String> = res.as_array().unwrap().iter()
-            .map(|i| i["name"].as_str().unwrap().to_string()).collect();
+        let names: Vec<String> = res
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["name"].as_str().unwrap().to_string())
+            .collect();
         assert!(names.contains(&"x".to_string()));
         assert!(names.contains(&"P".to_string()));
     }
@@ -210,8 +225,11 @@ mod tests {
         s.open("u", "(\n".into());
         // Cursor is inside the parens (line 0, col 1).
         let res = handler::signature_help::handle(&pos_params("u", 0, 1), &s);
-        assert_eq!(res, serde_json::Value::Null,
-            "expected Null for paren with no preceding identifier");
+        assert_eq!(
+            res,
+            serde_json::Value::Null,
+            "expected Null for paren with no preceding identifier"
+        );
     }
 
     /// Regression test: a request method sent WITHOUT an "id" field must NOT
@@ -234,7 +252,10 @@ mod tests {
         run(reader, &mut out); // must not panic
         let text = String::from_utf8(out).unwrap();
         // Server should have replied with "id":null rather than crashing.
-        assert!(text.contains("\"id\":null"),
-            "expected id:null in reply, got: {}", text);
+        assert!(
+            text.contains("\"id\":null"),
+            "expected id:null in reply, got: {}",
+            text
+        );
     }
 }

@@ -19,6 +19,8 @@ enum Cmd {
         #[arg(long)]
         emit_llvm: bool,
     },
+    /// Run the FEL language server over stdio.
+    Lsp,
 }
 
 fn main() -> ExitCode {
@@ -29,6 +31,12 @@ fn main() -> ExitCode {
             out,
             emit_llvm,
         } => run_compile(file, out, emit_llvm),
+        Cmd::Lsp => {
+            let stdin = std::io::stdin();
+            let stdout = std::io::stdout();
+            fel_lsp::run(stdin.lock(), stdout.lock());
+            ExitCode::SUCCESS
+        }
     }
 }
 

@@ -1,5 +1,5 @@
-use fel_parser::parse;
 use crate::position::from_lexer;
+use fel_parser::parse;
 
 pub fn analyze(text: &str) -> Vec<serde_json::Value> {
     let (_program, errors) = parse(text);

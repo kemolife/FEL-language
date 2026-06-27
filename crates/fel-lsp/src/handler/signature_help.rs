@@ -6,20 +6,20 @@ use std::collections::HashMap;
 
 fn builtin_sigs() -> HashMap<&'static str, Vec<&'static str>> {
     let mut m: HashMap<&'static str, Vec<&'static str>> = HashMap::new();
-    m.insert("map",     vec!["array", "fn"]);
-    m.insert("filter",  vec!["array", "fn"]);
-    m.insert("reduce",  vec!["array", "fn", "start"]);
-    m.insert("push",    vec!["array", "value"]);
-    m.insert("range",   vec!["start", "end"]);
-    m.insert("split",   vec!["str", "sep"]);
-    m.insert("join",    vec!["array", "sep"]);
-    m.insert("slice",   vec!["array", "start", "len"]);
+    m.insert("map", vec!["array", "fn"]);
+    m.insert("filter", vec!["array", "fn"]);
+    m.insert("reduce", vec!["array", "fn", "start"]);
+    m.insert("push", vec!["array", "value"]);
+    m.insert("range", vec!["start", "end"]);
+    m.insert("split", vec!["str", "sep"]);
+    m.insert("join", vec!["array", "sep"]);
+    m.insert("slice", vec!["array", "start", "len"]);
     m.insert("sort_by", vec!["array", "fn"]);
-    m.insert("every",   vec!["array", "fn"]);
-    m.insert("some",    vec!["array", "fn"]);
-    m.insert("find",    vec!["array", "fn"]);
-    m.insert("zip",     vec!["a", "b"]);
-    m.insert("concat",  vec!["a", "b"]);
+    m.insert("every", vec!["array", "fn"]);
+    m.insert("some", vec!["array", "fn"]);
+    m.insert("find", vec!["array", "fn"]);
+    m.insert("zip", vec!["a", "b"]);
+    m.insert("concat", vec!["a", "b"]);
     m
 }
 
@@ -77,7 +77,11 @@ fn identifier_before(text: &str, paren_index: usize) -> Option<String> {
         return None;
     }
     let name = &text[start..end_usize];
-    if name.is_empty() { None } else { Some(name.to_string()) }
+    if name.is_empty() {
+        None
+    } else {
+        Some(name.to_string())
+    }
 }
 
 pub fn handle(params: &serde_json::Value, docs: &DocumentStore) -> Value {
@@ -86,15 +90,15 @@ pub fn handle(params: &serde_json::Value, docs: &DocumentStore) -> Value {
         None => return Value::Null,
     };
     let line = params["position"]["line"].as_u64().unwrap_or(0) as usize;
-    let ch   = params["position"]["character"].as_u64().unwrap_or(0) as usize;
+    let ch = params["position"]["character"].as_u64().unwrap_or(0) as usize;
 
     let text = docs.text(uri).unwrap_or("");
-    let ast  = docs.ast(uri).or_else(|| docs.last_good_ast(uri));
+    let ast = docs.ast(uri).or_else(|| docs.last_good_ast(uri));
 
     let offset = line_char_to_offset(text, line, ch);
     let (name, active_param) = match enclosing_call(text, offset) {
         Some(c) => c,
-        None    => return Value::Null,
+        None => return Value::Null,
     };
 
     let user_sigs = ast.map(symbols::function_signatures).unwrap_or_default();
@@ -109,11 +113,13 @@ pub fn handle(params: &serde_json::Value, docs: &DocumentStore) -> Value {
     };
 
     let label = format!("{}({})", name, param_names.join(", "));
-    let parameters: Vec<Value> = param_names.iter()
-        .map(|p| json!({ "label": p }))
-        .collect();
+    let parameters: Vec<Value> = param_names.iter().map(|p| json!({ "label": p })).collect();
 
-    let max_idx = if param_names.is_empty() { 0 } else { param_names.len() - 1 };
+    let max_idx = if param_names.is_empty() {
+        0
+    } else {
+        param_names.len() - 1
+    };
     let active = active_param.min(max_idx);
 
     json!({
