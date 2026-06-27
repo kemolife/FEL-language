@@ -20,8 +20,19 @@ module.exports = grammar({
       $.expression_statement,
     ),
 
+    // Optional type annotation: `: type`
+    type_annotation: $ => seq(':', $.type),
+
+    // A type is an identifier or an array type `[]identifier`
+    type: $ => choice(
+      $.identifier,
+      seq('[', ']', $.identifier),
+    ),
+
     let_statement: $ => seq(
-      'let', field('name', $.identifier), '=', field('value', $._expression), optional(';')
+      'let', field('name', $.identifier),
+      optional(field('type', $.type_annotation)),
+      '=', field('value', $._expression), optional(';')
     ),
 
     assign_statement: $ => prec(1, seq(
@@ -39,18 +50,24 @@ module.exports = grammar({
 
     struct_definition: $ => seq(
       'struct', field('name', $.identifier),
-      '{', optional(seq($.identifier, repeat(seq(',', $.identifier)), optional(','))), '}'
+      '{', optional(seq($.struct_field, repeat(seq(',', $.struct_field)), optional(','))), '}'
     ),
+
+    struct_field: $ => seq($.identifier, optional($.type_annotation)),
 
     interface_definition: $ => seq(
       'interface', field('name', $.identifier),
-      '{', optional(seq($.identifier, repeat(seq(',', $.identifier)), optional(','))), '}'
+      '{', optional(seq($.interface_field, repeat(seq(',', $.interface_field)), optional(','))), '}'
     ),
 
-    // fn (recv Type) name(params) { body }
+    interface_field: $ => seq($.identifier, optional($.type_annotation)),
+
+    // fn (recv Type) name(params) : ReturnType { body }
     method_definition: $ => seq(
       'fn', '(', field('receiver', $.identifier), field('receiver_type', $.identifier), ')',
-      field('name', $.identifier), $.parameters, $.block
+      field('name', $.identifier), $.parameters,
+      optional(field('return_type', $.type_annotation)),
+      $.block
     ),
 
     expression_statement: $ => seq($._expression, optional(';')),
@@ -82,11 +99,19 @@ module.exports = grammar({
 
     grouped_expression: $ => seq('(', $._expression, ')'),
 
-    function_literal: $ => seq('fn', $.parameters, $.block),
+    // fn(params) : ReturnType { body }
+    function_literal: $ => seq(
+      'fn', $.parameters,
+      optional(field('return_type', $.type_annotation)),
+      $.block
+    ),
 
     parameters: $ => seq(
-      '(', optional(seq($.identifier, repeat(seq(',', $.identifier)), optional(','))), ')'
+      '(', optional(seq($.parameter, repeat(seq(',', $.parameter)), optional(','))), ')'
     ),
+
+    // A single parameter: name with optional type annotation
+    parameter: $ => seq($.identifier, optional($.type_annotation)),
 
     block: $ => seq('{', repeat($._statement), '}'),
 

@@ -10,6 +10,10 @@
 (null) @constant.builtin
 (comment) @comment
 
+; type annotations
+(type_annotation (type (identifier) @type))
+(method_definition receiver_type: (identifier) @type)
+
 ; identifiers
 (identifier) @variable
 (call_expression function: (identifier) @function)
@@ -20,4 +24,4 @@
 
 ; operators
 ["+" "-" "*" "/" "%" "==" "!=" "<" ">" "<=" ">=" "&&" "||"
- "=" "+=" "-=" "*=" "/=" "%=" "=>" "!"] @operator
+ "=" "+=" "-=" "*=" "/=" "%=" "=>" "!" ":"] @operator
