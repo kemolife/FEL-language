@@ -5,6 +5,7 @@ members = [
     "crates/fel-lexer",
     "crates/fel-ast",
     "crates/fel-parser",
+    "crates/fel-runtime",
 ]
 
 [workspace.package]

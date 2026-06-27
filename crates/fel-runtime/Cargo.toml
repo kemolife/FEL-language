@@ -1,0 +1,9 @@
+[package]
+name = "fel-runtime"
+edition.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
