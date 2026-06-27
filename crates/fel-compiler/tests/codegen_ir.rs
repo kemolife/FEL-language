@@ -65,3 +65,19 @@ fn reassignment_stores_into_existing_slot() {
     assert!(stores >= 2, "expected >=2 stores, ir:\n{ir}");
     assert!(allocas >= 1, "expected an alloca, ir:\n{ir}");
 }
+
+#[test]
+fn if_else_emits_branches_and_truthy() {
+    let ir = ir("if (1 == 1) { display(1); } else { display(0); }");
+    assert!(ir.contains("fel_is_truthy"), "no truthy:\n{ir}");
+    assert!(ir.contains("br i1"), "no conditional branch:\n{ir}");
+    assert!(ir.contains("if_then") || ir.contains("then"), "no then block:\n{ir}");
+}
+
+#[test]
+fn while_emits_loop() {
+    let ir = ir("let i = 0; while (i < 3) { i = i + 1; }");
+    assert!(ir.contains("fel_is_truthy"), "no truthy in loop:\n{ir}");
+    assert!(ir.contains("while_cond") || ir.contains("cond"), "no cond block:\n{ir}");
+    assert!(ir.contains("while_body") || ir.contains("body"), "no body block:\n{ir}");
+}

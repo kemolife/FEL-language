@@ -165,6 +165,8 @@ impl<'ctx> Codegen<'ctx> {
                 let opv = self.context.i8_type().const_int(code, false);
                 self.call_ptr(self.rt.unop, &[opv.into(), r.into()])
             }
+            Expr::If { cond, then, alt, .. } => self.compile_if(cond, then, alt.as_ref()),
+            Expr::While { cond, body, .. } => self.compile_while(cond, body),
             Expr::Infix { op, left, right, span } => {
                 let l = self.compile_expr(left)?;
                 // spill-root the left operand across RHS evaluation
@@ -183,6 +185,98 @@ impl<'ctx> Codegen<'ctx> {
             }
             other => Err(CompileError::unsupported(expr_kind(other), expr_line(other))),
         }
+    }
+
+    fn current_fn(&self) -> FunctionValue<'ctx> {
+        self.builder
+            .get_insert_block()
+            .and_then(|b| b.get_parent())
+            .expect("builder positioned in a function")
+    }
+
+    fn compile_block(&mut self, block: &Block) -> Result<(), CompileError> {
+        let roots_before = self.root_count;
+        self.symbols.push();
+        for stmt in &block.stmts {
+            self.compile_stmt(stmt)?;
+        }
+        self.symbols.pop();
+        let added = self.root_count - roots_before;
+        if added > 0 {
+            self.pop_roots(added)?;
+            self.root_count = roots_before;
+        }
+        Ok(())
+    }
+
+    fn compile_if(
+        &mut self,
+        cond: &Expr,
+        then: &Block,
+        alt: Option<&Block>,
+    ) -> Result<BasicValueEnum<'ctx>, CompileError> {
+        let cond_v = self.compile_expr(cond)?;
+        let truthy = self.call_ptr_to_i8(self.rt.is_truthy, &[cond_v.into()])?;
+        let cond_bool = self
+            .builder
+            .build_int_truncate(truthy, self.context.bool_type(), "cb")
+            .map_err(|e| self.err(e))?;
+
+        let func = self.current_fn();
+        let n = self.next_label();
+        let then_bb = self.context.append_basic_block(func, &format!("if_then_{n}"));
+        let else_bb = self.context.append_basic_block(func, &format!("if_else_{n}"));
+        let end_bb = self.context.append_basic_block(func, &format!("if_end_{n}"));
+
+        let target_false = if alt.is_some() { else_bb } else { end_bb };
+        self.builder
+            .build_conditional_branch(cond_bool, then_bb, target_false)
+            .map_err(|e| self.err(e))?;
+
+        self.builder.position_at_end(then_bb);
+        self.compile_block(then)?;
+        self.builder.build_unconditional_branch(end_bb).map_err(|e| self.err(e))?;
+
+        if let Some(alt_block) = alt {
+            self.builder.position_at_end(else_bb);
+            self.compile_block(alt_block)?;
+            self.builder.build_unconditional_branch(end_bb).map_err(|e| self.err(e))?;
+        }
+
+        self.builder.position_at_end(end_bb);
+        self.call_ptr(self.rt.val_null, &[])
+    }
+
+    fn compile_while(
+        &mut self,
+        cond: &Expr,
+        body: &Block,
+    ) -> Result<BasicValueEnum<'ctx>, CompileError> {
+        let func = self.current_fn();
+        let n = self.next_label();
+        let cond_bb = self.context.append_basic_block(func, &format!("while_cond_{n}"));
+        let body_bb = self.context.append_basic_block(func, &format!("while_body_{n}"));
+        let end_bb = self.context.append_basic_block(func, &format!("while_end_{n}"));
+
+        self.builder.build_unconditional_branch(cond_bb).map_err(|e| self.err(e))?;
+
+        self.builder.position_at_end(cond_bb);
+        let cond_v = self.compile_expr(cond)?;
+        let truthy = self.call_ptr_to_i8(self.rt.is_truthy, &[cond_v.into()])?;
+        let cond_bool = self
+            .builder
+            .build_int_truncate(truthy, self.context.bool_type(), "cb")
+            .map_err(|e| self.err(e))?;
+        self.builder
+            .build_conditional_branch(cond_bool, body_bb, end_bb)
+            .map_err(|e| self.err(e))?;
+
+        self.builder.position_at_end(body_bb);
+        self.compile_block(body)?;
+        self.builder.build_unconditional_branch(cond_bb).map_err(|e| self.err(e))?;
+
+        self.builder.position_at_end(end_bb);
+        self.call_ptr(self.rt.val_null, &[])
     }
 
     fn compile_string(&mut self, s: &str) -> Result<BasicValueEnum<'ctx>, CompileError> {
@@ -241,6 +335,21 @@ impl<'ctx> Codegen<'ctx> {
     ) -> Result<(), CompileError> {
         self.builder.build_call(f, args, "").map_err(|e| self.err(e))?;
         Ok(())
+    }
+
+    fn call_ptr_to_i8(
+        &self,
+        f: FunctionValue<'ctx>,
+        args: &[inkwell::values::BasicMetadataValueEnum<'ctx>],
+    ) -> Result<inkwell::values::IntValue<'ctx>, CompileError> {
+        let v = self
+            .builder
+            .build_call(f, args, "t")
+            .map_err(|e| self.err(e))?
+            .try_as_basic_value()
+            .basic()
+            .ok_or_else(|| CompileError::new("expected i8 from runtime call", 0))?;
+        Ok(v.into_int_value())
     }
 
     fn err(&self, e: inkwell::builder::BuilderError) -> CompileError {
