@@ -81,3 +81,10 @@ fn while_emits_loop() {
     assert!(ir.contains("while_cond") || ir.contains("cond"), "no cond block:\n{ir}");
     assert!(ir.contains("while_body") || ir.contains("body"), "no body block:\n{ir}");
 }
+
+#[test]
+fn if_without_else_produces_valid_module() {
+    let tmp = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("noelse.o");
+    fel_compiler::compile_to_object("if (1 == 1) { display(1); }", &tmp)
+        .expect("no-else if must produce a valid module");
+}

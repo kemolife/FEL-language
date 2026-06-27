@@ -225,10 +225,10 @@ impl<'ctx> Codegen<'ctx> {
         let func = self.current_fn();
         let n = self.next_label();
         let then_bb = self.context.append_basic_block(func, &format!("if_then_{n}"));
-        let else_bb = self.context.append_basic_block(func, &format!("if_else_{n}"));
+        let else_bb = alt.map(|_| self.context.append_basic_block(func, &format!("if_else_{n}")));
         let end_bb = self.context.append_basic_block(func, &format!("if_end_{n}"));
 
-        let target_false = if alt.is_some() { else_bb } else { end_bb };
+        let target_false = else_bb.unwrap_or(end_bb);
         self.builder
             .build_conditional_branch(cond_bool, then_bb, target_false)
             .map_err(|e| self.err(e))?;
@@ -237,7 +237,7 @@ impl<'ctx> Codegen<'ctx> {
         self.compile_block(then)?;
         self.builder.build_unconditional_branch(end_bb).map_err(|e| self.err(e))?;
 
-        if let Some(alt_block) = alt {
+        if let (Some(else_bb), Some(alt_block)) = (else_bb, alt) {
             self.builder.position_at_end(else_bb);
             self.compile_block(alt_block)?;
             self.builder.build_unconditional_branch(end_bb).map_err(|e| self.err(e))?;
