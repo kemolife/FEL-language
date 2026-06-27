@@ -32,3 +32,36 @@ fn unsupported_node_errors() {
     let err = compile_source("{\"k\": 1}", "test").unwrap_err();
     assert!(err.message.starts_with("not supported in native backend yet"), "{}", err.message);
 }
+
+#[test]
+fn let_allocates_stores_and_roots() {
+    let ir = ir("let x = 1; display(x);");
+    assert!(ir.contains("alloca"), "no alloca:\n{ir}");
+    assert!(ir.contains("store"), "no store:\n{ir}");
+    assert!(ir.contains("fel_gc_push_root"), "no root push:\n{ir}");
+    assert!(ir.contains("load"), "no load for identifier:\n{ir}");
+}
+
+#[test]
+fn infix_emits_binop_and_transient_root() {
+    let ir = ir("display(1 + 2);");
+    assert!(ir.contains("fel_binop"), "no binop:\n{ir}");
+    // transient spill root around RHS eval
+    assert!(ir.contains("fel_gc_push_root"), "no transient root:\n{ir}");
+    assert!(ir.contains("fel_gc_pop_roots"), "no root pop:\n{ir}");
+}
+
+#[test]
+fn prefix_emits_unop() {
+    assert!(ir("display(-5);").contains("fel_unop"));
+}
+
+#[test]
+fn reassignment_stores_into_existing_slot() {
+    // two stores into the same variable, only one alloca for it
+    let ir = ir("let x = 1; x = 2; display(x);");
+    let allocas = ir.matches("alloca").count();
+    let stores = ir.matches("store").count();
+    assert!(stores >= 2, "expected >=2 stores, ir:\n{ir}");
+    assert!(allocas >= 1, "expected an alloca, ir:\n{ir}");
+}

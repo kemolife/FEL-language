@@ -16,6 +16,7 @@ pub struct Codegen<'ctx> {
     fel_main: FunctionValue<'ctx>,
     label: u64,
     in_user_fn: bool,
+    root_count: u32,
 }
 
 impl<'ctx> Codegen<'ctx> {
@@ -34,6 +35,7 @@ impl<'ctx> Codegen<'ctx> {
             fel_main,
             label: 0,
             in_user_fn: false,
+            root_count: 0,
         }
     }
 
@@ -91,8 +93,51 @@ impl<'ctx> Codegen<'ctx> {
                 self.compile_expr(expr)?;
                 Ok(())
             }
+            Stmt::Let { name, value, .. } => self.compile_let(name, value.as_ref()),
+            Stmt::Assign { name, value, .. } => self.compile_assign(name, value),
             other => Err(CompileError::unsupported(stmt_kind(other), stmt_line(other))),
         }
+    }
+
+    fn compile_let(&mut self, name: &str, value: Option<&Expr>) -> Result<(), CompileError> {
+        let val = match value {
+            Some(e) => self.compile_expr(e)?,
+            None => self.call_ptr(self.rt.val_null, &[])?,
+        };
+        let lbl = self.next_label();
+        let slot = self.builder
+            .build_alloca(self.ptr_t(), &format!("var_{}_{}", name, lbl))
+            .map_err(|e| self.err(e))?;
+        self.builder.build_store(slot, val).map_err(|e| self.err(e))?;
+        self.symbols.define(name, slot);
+        if !self.in_user_fn {
+            self.call_void(self.rt.gc_push_root, &[slot.into()])?;
+            self.root_count += 1;
+        }
+        Ok(())
+    }
+
+    fn compile_assign(&mut self, name: &str, value: &Expr) -> Result<(), CompileError> {
+        let val = self.compile_expr(value)?;
+        match self.symbols.resolve(name) {
+            Some(slot) => {
+                self.builder.build_store(slot, val).map_err(|e| self.err(e))?;
+            }
+            None => {
+                // auto-declare (PHP behavior): alloca + store + root at top level
+                let lbl = self.next_label();
+                let slot = self.builder
+                    .build_alloca(self.ptr_t(), &format!("{}_{}", name, lbl))
+                    .map_err(|e| self.err(e))?;
+                self.builder.build_store(slot, val).map_err(|e| self.err(e))?;
+                self.symbols.define(name, slot);
+                if !self.in_user_fn {
+                    self.call_void(self.rt.gc_push_root, &[slot.into()])?;
+                    self.root_count += 1;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Returns the FelVal* SSA value for an expression (None-producing nodes return null).
@@ -105,6 +150,37 @@ impl<'ctx> Codegen<'ctx> {
             Expr::Bool(b, _) => self.call_ptr(self.rt.val_bool, &[self.context.i8_type().const_int(*b as u64, false).into()]),
             Expr::Str(s, _) => self.compile_string(s),
             Expr::Call { func, args, span } => self.compile_call(func, args, span.line),
+            Expr::Ident(name, span) => {
+                match self.symbols.resolve(name) {
+                    Some(slot) => self
+                        .builder
+                        .build_load(self.ptr_t(), slot, "ld")
+                        .map_err(|e| self.err(e)),
+                    None => Err(CompileError::unsupported("unknown identifier (builtins not in native backend)", span.line)),
+                }
+            }
+            Expr::Prefix { op, right, .. } => {
+                let r = self.compile_expr(right)?;
+                let code = if op == "-" { 1u64 } else { 0u64 };
+                let opv = self.context.i8_type().const_int(code, false);
+                self.call_ptr(self.rt.unop, &[opv.into(), r.into()])
+            }
+            Expr::Infix { op, left, right, span } => {
+                let l = self.compile_expr(left)?;
+                // spill-root the left operand across RHS evaluation
+                let lbl = self.next_label();
+                let slot = self.builder
+                    .build_alloca(self.ptr_t(), &format!("troot_{}", lbl))
+                    .map_err(|e| self.err(e))?;
+                self.builder.build_store(slot, l).map_err(|e| self.err(e))?;
+                self.call_void(self.rt.gc_push_root, &[slot.into()])?;
+                let r = self.compile_expr(right)?;
+                let code = op_code(op).ok_or_else(|| CompileError::unsupported(&format!("operator {op}"), span.line))?;
+                let opv = self.context.i8_type().const_int(code, false);
+                let res = self.call_ptr(self.rt.binop, &[opv.into(), l.into(), r.into()])?;
+                self.pop_roots(1)?;
+                Ok(res)
+            }
             other => Err(CompileError::unsupported(expr_kind(other), expr_line(other))),
         }
     }
@@ -175,6 +251,14 @@ impl<'ctx> Codegen<'ctx> {
     #[allow(dead_code)]
     fn alloca(&mut self, name: &str) -> Result<PointerValue<'ctx>, CompileError> {
         self.builder.build_alloca(self.ptr_t(), name).map_err(|e| self.err(e))
+    }
+
+    fn pop_roots(&self, n: u32) -> Result<(), CompileError> {
+        if n == 0 {
+            return Ok(());
+        }
+        let c = self.context.i32_type().const_int(n as u64, false);
+        self.call_void(self.rt.gc_pop_roots, &[c.into()])
     }
 }
 
@@ -255,6 +339,15 @@ fn expr_line(e: &Expr) -> u32 {
         | Yield { span, .. }
         | Try { span, .. } => span.line,
     }
+}
+
+fn op_code(op: &str) -> Option<u64> {
+    Some(match op {
+        "+" => 1, "-" => 2, "*" => 3, "/" => 4, "%" => 5,
+        "==" => 6, "!=" => 7, "<" => 8, ">" => 9, "<=" => 10, ">=" => 11,
+        "&&" => 12, "||" => 13,
+        _ => return None,
+    })
 }
 
 // `Block` is used by later tasks; keep the import alive.
