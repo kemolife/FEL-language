@@ -1,9 +1,14 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use indexmap::IndexMap;
+
 use fel_ast::{Block, Expr, Program, Stmt};
 
 use crate::env::{self, Env};
 use crate::operator;
 use crate::signal::{EvalResult, Signal};
-use crate::value::Value;
+use crate::value::{FuncObj, InterfaceObj, StructInstanceObj, StructTypeObj, Value};
 
 // ── Truthiness ────────────────────────────────────────────────────────────────
 
@@ -76,10 +81,56 @@ impl Interp {
 
             Stmt::Expr { expr, .. } => self.eval_expr(expr, env),
 
-            // Not in Task 4 scope
-            Stmt::Throw { .. } | Stmt::Import { .. } | Stmt::StructDef { .. }
-            | Stmt::InterfaceDef { .. } | Stmt::MethodDef { .. } => {
-                Err(Signal::Error("not yet implemented (task 5/6)".into()))
+            Stmt::Import { .. } => {
+                Err(Signal::Error("import not yet implemented".into()))
+            }
+
+            // Throw: eval value, turn into Signal::Error
+            Stmt::Throw { value, .. } => {
+                let val = self.eval_expr(value, env)?;
+                let msg = match &val {
+                    Value::Str(s) => s.to_string(),
+                    other => other.inspect(),
+                };
+                Err(Signal::Error(msg))
+            }
+
+            // struct Foo { field1, field2 }
+            Stmt::StructDef { name, fields, .. } => {
+                let ty = Value::StructType(Rc::new(StructTypeObj {
+                    name: name.clone(),
+                    fields: fields.clone(),
+                    methods: RefCell::new(IndexMap::new()),
+                }));
+                env::set(env, name, ty);
+                Ok(Value::Null)
+            }
+
+            // interface Foo { method1, method2 }
+            Stmt::InterfaceDef { name, methods, .. } => {
+                let iface = Value::Interface(Rc::new(InterfaceObj {
+                    name: name.clone(),
+                    methods: methods.clone(),
+                }));
+                env::set(env, name, iface);
+                Ok(Value::Null)
+            }
+
+            // fn (recv_var RecvType) method_name(params) { body }
+            Stmt::MethodDef { recv_var, recv_type, name, params, body, .. } => {
+                let type_val = env::get(env, recv_type)
+                    .ok_or_else(|| Signal::Error(format!("cannot define method on unknown struct: {}", recv_type)))?;
+                let struct_rc = match type_val {
+                    Value::StructType(rc) => rc,
+                    _ => return Err(Signal::Error(format!("cannot define method on unknown struct: {}", recv_type))),
+                };
+                let fn_obj = Value::Function(Rc::new(FuncObj {
+                    params: params.clone(),
+                    body: Rc::new(body.clone()),
+                    env: env.clone(),
+                }));
+                struct_rc.methods.borrow_mut().insert(name.clone(), (recv_var.clone(), fn_obj));
+                Ok(Value::Null)
             }
         }
     }
@@ -191,13 +242,205 @@ impl Interp {
                 Ok(Value::array(vals))
             }
 
-            // Not yet implemented (Task 5/6)
-            Expr::Func { .. } | Expr::Call { .. }
-            | Expr::Hash { .. } | Expr::Index { .. } | Expr::StructLit { .. }
-            | Expr::Match { .. } | Expr::Try { .. } | Expr::Yield { .. } => {
-                Err(Signal::Error("not yet implemented (task 5/6)".into()))
+            // Function literal: capture the defining environment (closure)
+            Expr::Func { params, body, .. } => {
+                Ok(Value::Function(Rc::new(FuncObj {
+                    params: params.clone(),
+                    body: Rc::new(body.clone()),
+                    env: env.clone(),
+                })))
+            }
+
+            // Call: eval callee, eval args left-to-right, apply
+            Expr::Call { func, args, .. } => {
+                let callee = self.eval_expr(func, env)?;
+                let mut arg_vals = Vec::with_capacity(args.len());
+                for a in args {
+                    arg_vals.push(self.eval_expr(a, env)?);
+                }
+                self.apply(callee, arg_vals)
+            }
+
+            // Hash literal: eval each key/value pair, build IndexMap<HashKey, Value>
+            Expr::Hash { pairs, .. } => {
+                let mut map: IndexMap<crate::value::HashKey, Value> = IndexMap::new();
+                for (key_expr, val_expr) in pairs {
+                    let key_val = self.eval_expr(key_expr, env)?;
+                    let hk = key_val.hash_key().ok_or_else(|| {
+                        Signal::Error(format!("unusable as hash key: {}", key_val.type_name()))
+                    })?;
+                    let v = self.eval_expr(val_expr, env)?;
+                    map.insert(hk, v);
+                }
+                Ok(Value::Hash(Rc::new(RefCell::new(map))))
+            }
+
+            // Index: array[int], hash[key], struct.field (dot desugared to str index)
+            Expr::Index { left, index, .. } => {
+                let lv = self.eval_expr(left, env)?;
+                let idx = self.eval_expr(index, env)?;
+                self.eval_index(lv, idx)
+            }
+
+            // Struct literal: Point { x: 1, y: 2 }
+            Expr::StructLit { type_name, fields, .. } => {
+                let type_val = env::get(env, type_name)
+                    .ok_or_else(|| Signal::Error(format!("unknown struct type: {}", type_name)))?;
+                let struct_rc = match type_val {
+                    Value::StructType(rc) => rc,
+                    _ => return Err(Signal::Error(format!("unknown struct type: {}", type_name))),
+                };
+                let mut field_map: IndexMap<String, Value> = IndexMap::new();
+                // eval provided fields, validate they exist
+                for (fname, fexpr) in fields {
+                    if !struct_rc.fields.contains(fname) {
+                        return Err(Signal::Error(format!(
+                            "struct {} has no field {}",
+                            struct_rc.name, fname
+                        )));
+                    }
+                    let fval = self.eval_expr(fexpr, env)?;
+                    field_map.insert(fname.clone(), fval);
+                }
+                // default-fill unspecified declared fields with Null
+                for f in &struct_rc.fields {
+                    field_map.entry(f.clone()).or_insert(Value::Null);
+                }
+                Ok(Value::StructInstance(Rc::new(RefCell::new(StructInstanceObj {
+                    ty: Rc::clone(&struct_rc),
+                    fields: field_map,
+                }))))
+            }
+
+            // Match expression
+            Expr::Match { subject, arms, .. } => {
+                let subj = self.eval_expr(subject, env)?;
+                for arm in arms {
+                    if let Some(pattern_expr) = &arm.pattern {
+                        let pat = self.eval_expr(pattern_expr, env)?;
+                        let eq = operator::infix("==", &subj, &pat)?;
+                        if is_truthy(&eq) {
+                            return self.eval_expr(&arm.result, env);
+                        }
+                    } else {
+                        // wildcard `_`
+                        return self.eval_expr(&arm.result, env);
+                    }
+                }
+                Ok(Value::Null)
+            }
+
+            // Try/catch: only Signal::Error is caught; Return/Break/Continue propagate
+            Expr::Try { body, catch_var, handler, .. } => {
+                let try_env = env::enclosed(env);
+                match self.eval_block(body, &try_env) {
+                    Ok(v) => Ok(v),
+                    Err(Signal::Error(msg)) => {
+                        let catch_env = env::enclosed(env);
+                        env::set(&catch_env, catch_var, Value::Str(msg.into()));
+                        self.eval_block(handler, &catch_env)
+                    }
+                    Err(other) => Err(other), // Return/Break/Continue propagate
+                }
+            }
+
+            // Yield: not supported in Rust interpreter
+            Expr::Yield { .. } => {
+                Err(Signal::Error("generators not yet supported in the Rust interpreter".into()))
             }
         }
+    }
+
+    // ── Function application ──────────────────────────────────────────────────
+
+    /// Port of `FunctionApplier::apply`.
+    fn apply(&mut self, callee: Value, args: Vec<Value>) -> EvalResult {
+        match callee {
+            Value::Function(func_rc) => {
+                // Enclose the function's captured env (closure semantics)
+                let call_env = env::enclosed(&func_rc.env);
+                // Bind each param; missing args → Null
+                for (i, param) in func_rc.params.iter().enumerate() {
+                    let arg = args.get(i).cloned().unwrap_or(Value::Null);
+                    env::set(&call_env, param, arg);
+                }
+                // Eval body; unwrap Return signal as the return value
+                match self.eval_block(&func_rc.body, &call_env) {
+                    Ok(v)                    => Ok(v),
+                    Err(Signal::Return(v))   => Ok(v),
+                    Err(other)               => Err(other),
+                }
+            }
+            Value::Builtin(b) => {
+                (b.func)(args)
+            }
+            other => Err(Signal::Error(format!("not a function: {}", other.type_name()))),
+        }
+    }
+
+    // ── Index expression ──────────────────────────────────────────────────────
+
+    fn eval_index(&self, left: Value, index: Value) -> EvalResult {
+        match (&left, &index) {
+            // array[int]
+            (Value::Array(rc), Value::Int(i)) => {
+                let arr = rc.borrow();
+                let idx = *i as usize;
+                if *i < 0 || idx >= arr.len() {
+                    Ok(Value::Null)
+                } else {
+                    Ok(arr[idx].clone())
+                }
+            }
+            // hash[hashable_key]
+            (Value::Hash(rc), _) => {
+                let hk = index.hash_key().ok_or_else(|| {
+                    Signal::Error(format!("unusable as hash key: {}", index.type_name()))
+                })?;
+                Ok(rc.borrow().get(&hk).cloned().unwrap_or(Value::Null))
+            }
+            // struct_instance[str]  — dot access desugared to Index{index: Str("field")}
+            (Value::StructInstance(_), Value::Str(member)) => {
+                self.resolve_struct_member(&left, member.as_ref())
+            }
+            // anything else
+            _ => Err(Signal::Error(format!(
+                "index operator not supported: {}",
+                left.type_name()
+            ))),
+        }
+    }
+
+    /// Port of `resolveStructMember`: field access or bound method.
+    fn resolve_struct_member(&self, inst_val: &Value, member: &str) -> EvalResult {
+        let inst_rc = match inst_val {
+            Value::StructInstance(rc) => rc,
+            _ => unreachable!(),
+        };
+        let inst = inst_rc.borrow();
+        // Direct field
+        if let Some(field_val) = inst.fields.get(member) {
+            return Ok(field_val.clone());
+        }
+        // Method on the struct type
+        let methods = inst.ty.methods.borrow();
+        if let Some((recv_var, method_val)) = methods.get(member) {
+            if let Value::Function(fn_rc) = method_val {
+                // Bind receiver: enclose the method's captured env, set recv_var = instance
+                let bound_env = env::enclosed(&fn_rc.env);
+                env::set(&bound_env, recv_var, inst_val.clone());
+                let bound_fn = Value::Function(Rc::new(FuncObj {
+                    params: fn_rc.params.clone(),
+                    body: Rc::clone(&fn_rc.body),
+                    env: bound_env,
+                }));
+                return Ok(bound_fn);
+            }
+        }
+        Err(Signal::Error(format!(
+            "struct {} has no field or method {}",
+            inst.ty.name, member
+        )))
     }
 }
 
