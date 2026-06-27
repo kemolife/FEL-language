@@ -17,7 +17,11 @@ pub fn format_float(f: f64) -> String {
         return "NAN".to_string();
     }
     if f.is_infinite() {
-        return if f > 0.0 { "INF".to_string() } else { "-INF".to_string() };
+        return if f > 0.0 {
+            "INF".to_string()
+        } else {
+            "-INF".to_string()
+        };
     }
 
     // PHP uses C `%.14g`: 14 significant digits, %g rules.

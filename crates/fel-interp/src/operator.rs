@@ -21,7 +21,10 @@ pub fn infix(op: &str, l: &Value, r: &Value) -> EvalResult {
     // 2. Either side is Float (or one Int + one Float) → float rules
     let l_is_numeric = matches!(l, Value::Int(_) | Value::Float(_));
     let r_is_numeric = matches!(r, Value::Int(_) | Value::Float(_));
-    if (matches!(l, Value::Float(_)) || matches!(r, Value::Float(_))) && l_is_numeric && r_is_numeric {
+    if (matches!(l, Value::Float(_)) || matches!(r, Value::Float(_)))
+        && l_is_numeric
+        && r_is_numeric
+    {
         let lv = to_f64(l);
         let rv = to_f64(r);
         return infix_float(op, lv, rv);
@@ -42,15 +45,21 @@ pub fn infix(op: &str, l: &Value, r: &Value) -> EvalResult {
 
     // 5. Type mismatch
     if l.type_name() != r.type_name() {
-        return Err(Signal::Error(
-            format!("type mismatch: {} {} {}", l.type_name(), op, r.type_name()),
-        ));
+        return Err(Signal::Error(format!(
+            "type mismatch: {} {} {}",
+            l.type_name(),
+            op,
+            r.type_name()
+        )));
     }
 
     // 6. Same type, unknown operator
-    Err(Signal::Error(
-        format!("unknown operator: {} {} {}", l.type_name(), op, r.type_name()),
-    ))
+    Err(Signal::Error(format!(
+        "unknown operator: {} {} {}",
+        l.type_name(),
+        op,
+        r.type_name()
+    )))
 }
 
 /// Evaluate a prefix expression `op v`.
@@ -60,9 +69,11 @@ pub fn prefix(op: &str, v: &Value) -> EvalResult {
     match op {
         "!" => Ok(Value::Bool(prefix_bang(v))),
         "-" => prefix_minus(v),
-        _   => Err(Signal::Error(
-            format!("unknown operator: {}{}", op, v.type_name()),
-        )),
+        _ => Err(Signal::Error(format!(
+            "unknown operator: {}{}",
+            op,
+            v.type_name()
+        ))),
     }
 }
 
@@ -71,65 +82,82 @@ pub fn prefix(op: &str, v: &Value) -> EvalResult {
 fn to_f64(v: &Value) -> f64 {
     match v {
         Value::Float(f) => *f,
-        Value::Int(n)   => *n as f64,
-        _               => 0.0,
+        Value::Int(n) => *n as f64,
+        _ => 0.0,
     }
 }
 
 fn infix_int(op: &str, lv: i64, rv: i64) -> EvalResult {
     match op {
-        "+"  => Ok(Value::Int(lv + rv)),
-        "-"  => Ok(Value::Int(lv - rv)),
-        "*"  => Ok(Value::Int(lv * rv)),
-        "/"  => {
-            if rv == 0 { return Err(Signal::Error("division by zero".into())); }
-            Ok(Value::Int(lv / rv))   // Rust i64 division truncates toward zero, same as PHP intdiv
+        "+" => Ok(Value::Int(lv + rv)),
+        "-" => Ok(Value::Int(lv - rv)),
+        "*" => Ok(Value::Int(lv * rv)),
+        "/" => {
+            if rv == 0 {
+                return Err(Signal::Error("division by zero".into()));
+            }
+            Ok(Value::Int(lv / rv)) // Rust i64 division truncates toward zero, same as PHP intdiv
         }
-        "%"  => {
-            if rv == 0 { return Err(Signal::Error("division by zero".into())); }
+        "%" => {
+            if rv == 0 {
+                return Err(Signal::Error("division by zero".into()));
+            }
             Ok(Value::Int(lv % rv))
         }
-        "<"  => Ok(Value::Bool(lv <  rv)),
-        ">"  => Ok(Value::Bool(lv >  rv)),
+        "<" => Ok(Value::Bool(lv < rv)),
+        ">" => Ok(Value::Bool(lv > rv)),
         "<=" => Ok(Value::Bool(lv <= rv)),
         ">=" => Ok(Value::Bool(lv >= rv)),
         "==" => Ok(Value::Bool(lv == rv)),
         "!=" => Ok(Value::Bool(lv != rv)),
-        _    => Err(Signal::Error(format!("unknown operator: INTEGER {} INTEGER", op))),
+        _ => Err(Signal::Error(format!(
+            "unknown operator: INTEGER {} INTEGER",
+            op
+        ))),
     }
 }
 
 fn infix_float(op: &str, lv: f64, rv: f64) -> EvalResult {
     match op {
-        "+"  => Ok(Value::Float(lv + rv)),
-        "-"  => Ok(Value::Float(lv - rv)),
-        "*"  => Ok(Value::Float(lv * rv)),
-        "/"  => {
-            if rv == 0.0 { return Err(Signal::Error("division by zero".into())); }
+        "+" => Ok(Value::Float(lv + rv)),
+        "-" => Ok(Value::Float(lv - rv)),
+        "*" => Ok(Value::Float(lv * rv)),
+        "/" => {
+            if rv == 0.0 {
+                return Err(Signal::Error("division by zero".into()));
+            }
             Ok(Value::Float(lv / rv))
         }
-        "%"  => {
-            if rv == 0.0 { return Err(Signal::Error("division by zero".into())); }
-            Ok(Value::Float(lv % rv))   // Rust f64 % is fmod equivalent
+        "%" => {
+            if rv == 0.0 {
+                return Err(Signal::Error("division by zero".into()));
+            }
+            Ok(Value::Float(lv % rv)) // Rust f64 % is fmod equivalent
         }
-        "<"  => Ok(Value::Bool(lv <  rv)),
-        ">"  => Ok(Value::Bool(lv >  rv)),
+        "<" => Ok(Value::Bool(lv < rv)),
+        ">" => Ok(Value::Bool(lv > rv)),
         "<=" => Ok(Value::Bool(lv <= rv)),
         ">=" => Ok(Value::Bool(lv >= rv)),
         "==" => Ok(Value::Bool(lv == rv)),
         "!=" => Ok(Value::Bool(lv != rv)),
-        _    => Err(Signal::Error(format!("unknown operator: FLOAT {} FLOAT", op))),
+        _ => Err(Signal::Error(format!(
+            "unknown operator: FLOAT {} FLOAT",
+            op
+        ))),
     }
 }
 
 fn infix_str(op: &str, lv: &str, rv: &str) -> EvalResult {
     match op {
-        "+"  => Ok(Value::Str(format!("{}{}", lv, rv).into())),
+        "+" => Ok(Value::Str(format!("{}{}", lv, rv).into())),
         "==" => Ok(Value::Bool(lv == rv)),
         "!=" => Ok(Value::Bool(lv != rv)),
-        "<"  => Ok(Value::Bool(lv <  rv)),
-        ">"  => Ok(Value::Bool(lv >  rv)),
-        _    => Err(Signal::Error(format!("unknown operator: STRING {} STRING", op))),
+        "<" => Ok(Value::Bool(lv < rv)),
+        ">" => Ok(Value::Bool(lv > rv)),
+        _ => Err(Signal::Error(format!(
+            "unknown operator: STRING {} STRING",
+            op
+        ))),
     }
 }
 
@@ -137,17 +165,18 @@ fn infix_str(op: &str, lv: &str, rv: &str) -> EvalResult {
 fn prefix_bang(v: &Value) -> bool {
     match v {
         Value::Bool(b) => !b,
-        Value::Null    => true,
-        _              => false,
+        Value::Null => true,
+        _ => false,
     }
 }
 
 fn prefix_minus(v: &Value) -> EvalResult {
     match v {
-        Value::Int(n)   => Ok(Value::Int(-n)),
+        Value::Int(n) => Ok(Value::Int(-n)),
         Value::Float(f) => Ok(Value::Float(-f)),
-        _               => Err(Signal::Error(
-            format!("unknown operator: -{}", v.type_name()),
-        )),
+        _ => Err(Signal::Error(format!(
+            "unknown operator: -{}",
+            v.type_name()
+        ))),
     }
 }

@@ -90,10 +90,10 @@ impl Value {
     /// `Int`, `Str`, and `Bool` are hashable; all others return `None`.
     pub fn hash_key(&self) -> Option<HashKey> {
         match self {
-            Value::Int(n)  => Some(HashKey::Int(*n)),
-            Value::Str(s)  => Some(HashKey::Str(s.to_string())),
+            Value::Int(n) => Some(HashKey::Int(*n)),
+            Value::Str(s) => Some(HashKey::Str(s.to_string())),
             Value::Bool(b) => Some(HashKey::Bool(*b)),
-            _              => None,
+            _ => None,
         }
     }
 
@@ -101,11 +101,17 @@ impl Value {
     /// PHP `*Object::inspect()` method exactly.
     pub fn inspect(&self) -> String {
         match self {
-            Value::Int(n)    => n.to_string(),
-            Value::Float(f)  => format_float(*f),
-            Value::Str(s)    => s.to_string(),
-            Value::Bool(b)   => if *b { "true".to_string() } else { "false".to_string() },
-            Value::Null      => "null".to_string(),
+            Value::Int(n) => n.to_string(),
+            Value::Float(f) => format_float(*f),
+            Value::Str(s) => s.to_string(),
+            Value::Bool(b) => {
+                if *b {
+                    "true".to_string()
+                } else {
+                    "false".to_string()
+                }
+            }
+            Value::Null => "null".to_string(),
 
             Value::Array(rc) => {
                 let els: Vec<String> = rc.borrow().iter().map(|e| e.inspect()).collect();
@@ -118,9 +124,15 @@ impl Value {
                     .iter()
                     .map(|(k, v)| {
                         let ks = match k {
-                            HashKey::Int(n)  => n.to_string(),
-                            HashKey::Str(s)  => s.clone(),
-                            HashKey::Bool(b) => if *b { "true".to_string() } else { "false".to_string() },
+                            HashKey::Int(n) => n.to_string(),
+                            HashKey::Str(s) => s.clone(),
+                            HashKey::Bool(b) => {
+                                if *b {
+                                    "true".to_string()
+                                } else {
+                                    "false".to_string()
+                                }
+                            }
                         };
                         format!("{}: {}", ks, v.inspect())
                     })
@@ -161,18 +173,18 @@ impl Value {
     /// `ObjectType` enum variants.
     pub fn type_name(&self) -> &'static str {
         match self {
-            Value::Int(_)            => "INTEGER",
-            Value::Float(_)          => "FLOAT",
-            Value::Str(_)            => "STRING",
-            Value::Bool(_)           => "BOOLEAN",
-            Value::Null              => "NULL",
-            Value::Array(_)          => "ARRAY",
-            Value::Hash(_)           => "HASH",
-            Value::Function(_)       => "FUNCTION",
-            Value::Builtin(_)        => "BUILTIN",
-            Value::StructType(_)     => "STRUCT",
+            Value::Int(_) => "INTEGER",
+            Value::Float(_) => "FLOAT",
+            Value::Str(_) => "STRING",
+            Value::Bool(_) => "BOOLEAN",
+            Value::Null => "NULL",
+            Value::Array(_) => "ARRAY",
+            Value::Hash(_) => "HASH",
+            Value::Function(_) => "FUNCTION",
+            Value::Builtin(_) => "BUILTIN",
+            Value::StructType(_) => "STRUCT",
             Value::StructInstance(_) => "STRUCT_INSTANCE",
-            Value::Interface(_)      => "INTERFACE",
+            Value::Interface(_) => "INTERFACE",
         }
     }
 }
@@ -187,27 +199,31 @@ impl Value {
 impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Value::Int(a),   Value::Int(b))   => a == b,
+            (Value::Int(a), Value::Int(b)) => a == b,
             (Value::Float(a), Value::Float(b)) => a == b,
-            (Value::Str(a),   Value::Str(b))   => a == b,
-            (Value::Bool(a),  Value::Bool(b))  => a == b,
-            (Value::Null,     Value::Null)     => true,
+            (Value::Str(a), Value::Str(b)) => a == b,
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Null, Value::Null) => true,
 
             (Value::Array(a), Value::Array(b)) => {
-                if Rc::ptr_eq(a, b) { return true; }
+                if Rc::ptr_eq(a, b) {
+                    return true;
+                }
                 *a.borrow() == *b.borrow()
             }
             (Value::Hash(a), Value::Hash(b)) => {
-                if Rc::ptr_eq(a, b) { return true; }
+                if Rc::ptr_eq(a, b) {
+                    return true;
+                }
                 *a.borrow() == *b.borrow()
             }
 
             // Reference types: identity equality
-            (Value::Function(a),       Value::Function(b))       => Rc::ptr_eq(a, b),
-            (Value::Builtin(a),        Value::Builtin(b))        => Rc::ptr_eq(a, b),
-            (Value::StructType(a),     Value::StructType(b))     => Rc::ptr_eq(a, b),
+            (Value::Function(a), Value::Function(b)) => Rc::ptr_eq(a, b),
+            (Value::Builtin(a), Value::Builtin(b)) => Rc::ptr_eq(a, b),
+            (Value::StructType(a), Value::StructType(b)) => Rc::ptr_eq(a, b),
             (Value::StructInstance(a), Value::StructInstance(b)) => Rc::ptr_eq(a, b),
-            (Value::Interface(a),      Value::Interface(b))      => Rc::ptr_eq(a, b),
+            (Value::Interface(a), Value::Interface(b)) => Rc::ptr_eq(a, b),
 
             _ => false,
         }

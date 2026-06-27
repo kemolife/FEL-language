@@ -55,18 +55,25 @@ pub fn load_module(import_path: &str, interp: &mut Interp) -> EvalResult {
     }
 
     // Resolve to a filesystem path
-    let file_path = resolve(import_path, &interp.stdlib_dir).ok_or_else(|| {
-        Signal::Error(format!("import: cannot find module \"{}\"", import_path))
-    })?;
+    let file_path = resolve(import_path, &interp.stdlib_dir)
+        .ok_or_else(|| Signal::Error(format!("import: cannot find module \"{}\"", import_path)))?;
 
     let source = std::fs::read_to_string(&file_path).map_err(|e| {
-        Signal::Error(format!("import: cannot read \"{}\": {}", file_path.display(), e))
+        Signal::Error(format!(
+            "import: cannot read \"{}\": {}",
+            file_path.display(),
+            e
+        ))
     })?;
 
     // Parse
     let (program, errors) = fel_parser::parse(&source);
     if !errors.is_empty() {
-        let msg = errors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ");
+        let msg = errors
+            .iter()
+            .map(|e| e.to_string())
+            .collect::<Vec<_>>()
+            .join("; ");
         return Err(Signal::Error(format!(
             "import \"{}\": parse errors: {}",
             import_path, msg
@@ -78,14 +85,16 @@ pub fn load_module(import_path: &str, interp: &mut Interp) -> EvalResult {
     let mut result = Value::Null;
     for stmt in &program.stmts {
         result = match interp.eval_stmt_in(stmt, &module_env) {
-            Ok(v)                        => v,
-            Err(Signal::Return(v))       => v,
-            Err(e)                       => return Err(e),
+            Ok(v) => v,
+            Err(Signal::Return(v)) => v,
+            Err(e) => return Err(e),
         };
     }
 
     // Cache and return
-    interp.module_cache.insert(import_path.to_string(), result.clone());
+    interp
+        .module_cache
+        .insert(import_path.to_string(), result.clone());
     Ok(result)
 }
 
@@ -94,10 +103,18 @@ pub fn load_module(import_path: &str, interp: &mut Interp) -> EvalResult {
 fn resolve(import_path: &str, stdlib_dir: &Path) -> Option<PathBuf> {
     if let Some(name) = import_path.strip_prefix("stdlib/") {
         let path = stdlib_dir.join(format!("{}.fel", name));
-        if path.exists() { Some(path) } else { None }
+        if path.exists() {
+            Some(path)
+        } else {
+            None
+        }
     } else {
         // Relative path with slash: treat as `<path>.fel` from cwd
         let path = PathBuf::from(format!("{}.fel", import_path));
-        if path.exists() { Some(path) } else { None }
+        if path.exists() {
+            Some(path)
+        } else {
+            None
+        }
     }
 }

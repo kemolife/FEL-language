@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 fel-compiler = { path = "../fel-compiler" }
+fel-interp = { path = "../fel-interp" }
 fel-lsp = { path = "../fel-lsp" }
 fel-parser = { path = "../fel-parser" }
 clap = { version = "4", features = ["derive"] }

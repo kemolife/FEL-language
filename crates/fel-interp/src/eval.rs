@@ -70,9 +70,9 @@ impl Interp {
         let mut result = Value::Null;
         for stmt in &program.stmts {
             result = match self.eval_stmt(stmt, &self.global.clone()) {
-                Ok(v)                        => v,
-                Err(Signal::Return(v))       => return Ok(v),
-                Err(e)                       => return Err(e),
+                Ok(v) => v,
+                Err(Signal::Return(v)) => return Ok(v),
+                Err(e) => return Err(e),
             };
         }
         Ok(result)
@@ -85,7 +85,7 @@ impl Interp {
             Stmt::Let { name, value, .. } => {
                 let val = match value {
                     Some(expr) => self.eval_expr(expr, env)?,
-                    None       => Value::Null,
+                    None => Value::Null,
                 };
                 env::set(env, name, val);
                 Ok(Value::Null)
@@ -102,12 +102,12 @@ impl Interp {
             Stmt::Return { value, .. } => {
                 let val = match value {
                     Some(expr) => self.eval_expr(expr, env)?,
-                    None       => Value::Null,
+                    None => Value::Null,
                 };
                 Err(Signal::Return(val))
             }
 
-            Stmt::Break { .. }    => Err(Signal::Break),
+            Stmt::Break { .. } => Err(Signal::Break),
             Stmt::Continue { .. } => Err(Signal::Continue),
 
             Stmt::Expr { expr, .. } => self.eval_expr(expr, env),
@@ -153,19 +153,38 @@ impl Interp {
             }
 
             // fn (recv_var RecvType) method_name(params) { body }
-            Stmt::MethodDef { recv_var, recv_type, name, params, body, .. } => {
-                let type_val = env::get(env, recv_type)
-                    .ok_or_else(|| Signal::Error(format!("cannot define method on unknown struct: {}", recv_type)))?;
+            Stmt::MethodDef {
+                recv_var,
+                recv_type,
+                name,
+                params,
+                body,
+                ..
+            } => {
+                let type_val = env::get(env, recv_type).ok_or_else(|| {
+                    Signal::Error(format!(
+                        "cannot define method on unknown struct: {}",
+                        recv_type
+                    ))
+                })?;
                 let struct_rc = match type_val {
                     Value::StructType(rc) => rc,
-                    _ => return Err(Signal::Error(format!("cannot define method on unknown struct: {}", recv_type))),
+                    _ => {
+                        return Err(Signal::Error(format!(
+                            "cannot define method on unknown struct: {}",
+                            recv_type
+                        )))
+                    }
                 };
                 let fn_obj = Value::Function(Rc::new(FuncObj {
                     params: params.clone(),
                     body: Rc::new(body.clone()),
                     env: env.clone(),
                 }));
-                struct_rc.methods.borrow_mut().insert(name.clone(), (recv_var.clone(), fn_obj));
+                struct_rc
+                    .methods
+                    .borrow_mut()
+                    .insert(name.clone(), (recv_var.clone(), fn_obj));
                 Ok(Value::Null)
             }
         }
@@ -186,11 +205,11 @@ impl Interp {
     fn eval_expr(&mut self, expr: &Expr, env: &Env) -> EvalResult {
         match expr {
             // Literals
-            Expr::Int(n, _, _)   => Ok(Value::Int(*n)),
+            Expr::Int(n, _, _) => Ok(Value::Int(*n)),
             Expr::Float(f, _, _) => Ok(Value::Float(*f)),
-            Expr::Str(s, _)      => Ok(Value::Str(s.clone().into())),
-            Expr::Bool(b, _)     => Ok(Value::Bool(*b)),
-            Expr::Null(_)        => Ok(Value::Null),
+            Expr::Str(s, _) => Ok(Value::Str(s.clone().into())),
+            Expr::Bool(b, _) => Ok(Value::Bool(*b)),
+            Expr::Null(_) => Ok(Value::Null),
 
             // Identifier
             Expr::Ident(name, _) => {
@@ -210,18 +229,22 @@ impl Interp {
             }
 
             // Infix — handle && / || on truthiness; delegate the rest
-            Expr::Infix { op, left, right, .. } => {
+            Expr::Infix {
+                op, left, right, ..
+            } => {
                 let l = self.eval_expr(left, env)?;
                 let r = self.eval_expr(right, env)?;
                 match op.as_str() {
                     "&&" => Ok(Value::Bool(is_truthy(&l) && is_truthy(&r))),
                     "||" => Ok(Value::Bool(is_truthy(&l) || is_truthy(&r))),
-                    _    => operator::infix(op, &l, &r),
+                    _ => operator::infix(op, &l, &r),
                 }
             }
 
             // If
-            Expr::If { cond, then, alt, .. } => {
+            Expr::If {
+                cond, then, alt, ..
+            } => {
                 let c = self.eval_expr(cond, env)?;
                 if is_truthy(&c) {
                     self.eval_block(then, env)
@@ -237,19 +260,23 @@ impl Interp {
                 let mut result = Value::Null;
                 loop {
                     let c = self.eval_expr(cond, env)?;
-                    if !is_truthy(&c) { break; }
+                    if !is_truthy(&c) {
+                        break;
+                    }
                     match self.eval_block(body, env) {
-                        Ok(v)                    => result = v,
-                        Err(Signal::Break)       => break,
-                        Err(Signal::Continue)    => continue,
-                        Err(other)               => return Err(other),
+                        Ok(v) => result = v,
+                        Err(Signal::Break) => break,
+                        Err(Signal::Continue) => continue,
+                        Err(other) => return Err(other),
                     }
                 }
                 Ok(result)
             }
 
             // ForIn — arrays only (generators in Task 5/6)
-            Expr::ForIn { var, iter, body, .. } => {
+            Expr::ForIn {
+                var, iter, body, ..
+            } => {
                 let iterable = self.eval_expr(iter, env)?;
                 match iterable {
                     Value::Array(rc) => {
@@ -259,10 +286,10 @@ impl Interp {
                             let loop_env = env::enclosed(env);
                             env::set(&loop_env, var, elem);
                             match self.eval_block(body, &loop_env) {
-                                Ok(v)                    => result = v,
-                                Err(Signal::Break)       => break,
-                                Err(Signal::Continue)    => continue,
-                                Err(other)               => return Err(other),
+                                Ok(v) => result = v,
+                                Err(Signal::Break) => break,
+                                Err(Signal::Continue) => continue,
+                                Err(other) => return Err(other),
                             }
                         }
                         Ok(result)
@@ -284,13 +311,11 @@ impl Interp {
             }
 
             // Function literal: capture the defining environment (closure)
-            Expr::Func { params, body, .. } => {
-                Ok(Value::Function(Rc::new(FuncObj {
-                    params: params.clone(),
-                    body: Rc::new(body.clone()),
-                    env: env.clone(),
-                })))
-            }
+            Expr::Func { params, body, .. } => Ok(Value::Function(Rc::new(FuncObj {
+                params: params.clone(),
+                body: Rc::new(body.clone()),
+                env: env.clone(),
+            }))),
 
             // Call: special-case display/print/map/filter/reduce/sort_by/every/some/find,
             // then fall back to eval callee + apply.
@@ -312,8 +337,13 @@ impl Interp {
                             return Ok(Value::Null);
                         }
                         "map" => {
-                            if arg_vals.len() != 2 { return Err(Signal::Error("map: want 2 args (arr, fn)".into())); }
-                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("map: arg 1 must be ARRAY".into())) };
+                            if arg_vals.len() != 2 {
+                                return Err(Signal::Error("map: want 2 args (arr, fn)".into()));
+                            }
+                            let arr = match &arg_vals[0] {
+                                Value::Array(rc) => rc.clone(),
+                                _ => return Err(Signal::Error("map: arg 1 must be ARRAY".into())),
+                            };
                             let func_val = arg_vals[1].clone();
                             let elements = arr.borrow().clone();
                             let mut result = Vec::with_capacity(elements.len());
@@ -324,20 +354,38 @@ impl Interp {
                             return Ok(Value::array(result));
                         }
                         "filter" => {
-                            if arg_vals.len() != 2 { return Err(Signal::Error("filter: want 2 args (arr, fn)".into())); }
-                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("filter: arg 1 must be ARRAY".into())) };
+                            if arg_vals.len() != 2 {
+                                return Err(Signal::Error("filter: want 2 args (arr, fn)".into()));
+                            }
+                            let arr = match &arg_vals[0] {
+                                Value::Array(rc) => rc.clone(),
+                                _ => {
+                                    return Err(Signal::Error("filter: arg 1 must be ARRAY".into()))
+                                }
+                            };
                             let func_val = arg_vals[1].clone();
                             let elements = arr.borrow().clone();
                             let mut result = Vec::new();
                             for el in elements {
                                 let keep = self.apply(func_val.clone(), vec![el.clone()])?;
-                                if is_truthy(&keep) { result.push(el); }
+                                if is_truthy(&keep) {
+                                    result.push(el);
+                                }
                             }
                             return Ok(Value::array(result));
                         }
                         "reduce" => {
-                            if arg_vals.len() != 3 { return Err(Signal::Error("reduce: want 3 args (arr, fn, initial)".into())); }
-                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("reduce: arg 1 must be ARRAY".into())) };
+                            if arg_vals.len() != 3 {
+                                return Err(Signal::Error(
+                                    "reduce: want 3 args (arr, fn, initial)".into(),
+                                ));
+                            }
+                            let arr = match &arg_vals[0] {
+                                Value::Array(rc) => rc.clone(),
+                                _ => {
+                                    return Err(Signal::Error("reduce: arg 1 must be ARRAY".into()))
+                                }
+                            };
                             let func_val = arg_vals[1].clone();
                             let mut acc = arg_vals[2].clone();
                             let elements = arr.borrow().clone();
@@ -347,54 +395,92 @@ impl Interp {
                             return Ok(acc);
                         }
                         "sort_by" => {
-                            if arg_vals.len() != 2 { return Err(Signal::Error("sort_by: want 2 args (arr, fn)".into())); }
-                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("sort_by: arg 1 must be ARRAY".into())) };
+                            if arg_vals.len() != 2 {
+                                return Err(Signal::Error("sort_by: want 2 args (arr, fn)".into()));
+                            }
+                            let arr = match &arg_vals[0] {
+                                Value::Array(rc) => rc.clone(),
+                                _ => {
+                                    return Err(Signal::Error(
+                                        "sort_by: arg 1 must be ARRAY".into(),
+                                    ))
+                                }
+                            };
                             let func_val = arg_vals[1].clone();
                             let elements = arr.borrow().clone();
                             let mut sort_err: Option<Signal> = None;
                             // collect keys first to avoid calling self in closure
-                            let mut keyed: Vec<(String, Value)> = Vec::with_capacity(elements.len());
+                            let mut keyed: Vec<(String, Value)> =
+                                Vec::with_capacity(elements.len());
                             for el in &elements {
                                 match self.apply(func_val.clone(), vec![el.clone()]) {
                                     Ok(k) => keyed.push((k.inspect(), el.clone())),
-                                    Err(e) => { sort_err = Some(e); break; }
+                                    Err(e) => {
+                                        sort_err = Some(e);
+                                        break;
+                                    }
                                 }
                             }
-                            if let Some(e) = sort_err { return Err(e); }
+                            if let Some(e) = sort_err {
+                                return Err(e);
+                            }
                             keyed.sort_by(|a, b| a.0.cmp(&b.0));
                             let sorted: Vec<Value> = keyed.into_iter().map(|(_, v)| v).collect();
                             return Ok(Value::array(sorted));
                         }
                         "every" => {
-                            if arg_vals.len() != 2 { return Err(Signal::Error("every: want 2 args (arr, fn)".into())); }
-                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("every: arg 1 must be ARRAY".into())) };
+                            if arg_vals.len() != 2 {
+                                return Err(Signal::Error("every: want 2 args (arr, fn)".into()));
+                            }
+                            let arr = match &arg_vals[0] {
+                                Value::Array(rc) => rc.clone(),
+                                _ => {
+                                    return Err(Signal::Error("every: arg 1 must be ARRAY".into()))
+                                }
+                            };
                             let func_val = arg_vals[1].clone();
                             let elements = arr.borrow().clone();
                             for el in elements {
                                 let r = self.apply(func_val.clone(), vec![el])?;
-                                if !is_truthy(&r) { return Ok(Value::Bool(false)); }
+                                if !is_truthy(&r) {
+                                    return Ok(Value::Bool(false));
+                                }
                             }
                             return Ok(Value::Bool(true));
                         }
                         "some" => {
-                            if arg_vals.len() != 2 { return Err(Signal::Error("some: want 2 args (arr, fn)".into())); }
-                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("some: arg 1 must be ARRAY".into())) };
+                            if arg_vals.len() != 2 {
+                                return Err(Signal::Error("some: want 2 args (arr, fn)".into()));
+                            }
+                            let arr = match &arg_vals[0] {
+                                Value::Array(rc) => rc.clone(),
+                                _ => return Err(Signal::Error("some: arg 1 must be ARRAY".into())),
+                            };
                             let func_val = arg_vals[1].clone();
                             let elements = arr.borrow().clone();
                             for el in elements {
                                 let r = self.apply(func_val.clone(), vec![el])?;
-                                if is_truthy(&r) { return Ok(Value::Bool(true)); }
+                                if is_truthy(&r) {
+                                    return Ok(Value::Bool(true));
+                                }
                             }
                             return Ok(Value::Bool(false));
                         }
                         "find" => {
-                            if arg_vals.len() != 2 { return Err(Signal::Error("find: want 2 args (arr, fn)".into())); }
-                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("find: arg 1 must be ARRAY".into())) };
+                            if arg_vals.len() != 2 {
+                                return Err(Signal::Error("find: want 2 args (arr, fn)".into()));
+                            }
+                            let arr = match &arg_vals[0] {
+                                Value::Array(rc) => rc.clone(),
+                                _ => return Err(Signal::Error("find: arg 1 must be ARRAY".into())),
+                            };
                             let func_val = arg_vals[1].clone();
                             let elements = arr.borrow().clone();
                             for el in elements {
                                 let r = self.apply(func_val.clone(), vec![el.clone()])?;
-                                if is_truthy(&r) { return Ok(el); }
+                                if is_truthy(&r) {
+                                    return Ok(el);
+                                }
                             }
                             return Ok(Value::Null);
                         }
@@ -428,7 +514,9 @@ impl Interp {
             }
 
             // Struct literal: Point { x: 1, y: 2 }
-            Expr::StructLit { type_name, fields, .. } => {
+            Expr::StructLit {
+                type_name, fields, ..
+            } => {
                 let type_val = env::get(env, type_name)
                     .ok_or_else(|| Signal::Error(format!("unknown struct type: {}", type_name)))?;
                 let struct_rc = match type_val {
@@ -451,10 +539,12 @@ impl Interp {
                 for f in &struct_rc.fields {
                     field_map.entry(f.clone()).or_insert(Value::Null);
                 }
-                Ok(Value::StructInstance(Rc::new(RefCell::new(StructInstanceObj {
-                    ty: Rc::clone(&struct_rc),
-                    fields: field_map,
-                }))))
+                Ok(Value::StructInstance(Rc::new(RefCell::new(
+                    StructInstanceObj {
+                        ty: Rc::clone(&struct_rc),
+                        fields: field_map,
+                    },
+                ))))
             }
 
             // Match expression
@@ -476,7 +566,12 @@ impl Interp {
             }
 
             // Try/catch: only Signal::Error is caught; Return/Break/Continue propagate
-            Expr::Try { body, catch_var, handler, .. } => {
+            Expr::Try {
+                body,
+                catch_var,
+                handler,
+                ..
+            } => {
                 let try_env = env::enclosed(env);
                 match self.eval_block(body, &try_env) {
                     Ok(v) => Ok(v),
@@ -490,9 +585,9 @@ impl Interp {
             }
 
             // Yield: not supported in Rust interpreter
-            Expr::Yield { .. } => {
-                Err(Signal::Error("generators not yet supported in the Rust interpreter".into()))
-            }
+            Expr::Yield { .. } => Err(Signal::Error(
+                "generators not yet supported in the Rust interpreter".into(),
+            )),
         }
     }
 
@@ -511,15 +606,16 @@ impl Interp {
                 }
                 // Eval body; unwrap Return signal as the return value
                 match self.eval_block(&func_rc.body, &call_env) {
-                    Ok(v)                    => Ok(v),
-                    Err(Signal::Return(v))   => Ok(v),
-                    Err(other)               => Err(other),
+                    Ok(v) => Ok(v),
+                    Err(Signal::Return(v)) => Ok(v),
+                    Err(other) => Err(other),
                 }
             }
-            Value::Builtin(b) => {
-                (b.func)(args)
-            }
-            other => Err(Signal::Error(format!("not a function: {}", other.type_name()))),
+            Value::Builtin(b) => (b.func)(args),
+            other => Err(Signal::Error(format!(
+                "not a function: {}",
+                other.type_name()
+            ))),
         }
     }
 

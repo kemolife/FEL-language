@@ -11,13 +11,11 @@
 use fel_interp::Engine;
 
 fn stdlib_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../stdlib")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../stdlib")
 }
 
 fn examples_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
 }
 
 fn run_example(name: &str) -> Result<String, String> {

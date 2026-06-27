@@ -24,13 +24,17 @@ pub struct Engine {
 impl Engine {
     /// Create an Engine whose stdlib_dir is resolved at construction time.
     pub fn new() -> Self {
-        Engine { stdlib_dir: resolve_stdlib_dir() }
+        Engine {
+            stdlib_dir: resolve_stdlib_dir(),
+        }
     }
 
     /// Create an Engine with an explicit stdlib directory (used in tests and
     /// embedders that know the layout at compile time).
     pub fn with_stdlib_dir(dir: impl Into<PathBuf>) -> Self {
-        Engine { stdlib_dir: dir.into() }
+        Engine {
+            stdlib_dir: dir.into(),
+        }
     }
 
     /// Run `src`, writing display output to `out`.
@@ -48,7 +52,9 @@ impl Engine {
 }
 
 impl Default for Engine {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 // ── run_source ────────────────────────────────────────────────────────────────
@@ -66,22 +72,24 @@ fn run_source_with_stdlib(
 ) -> Result<(), String> {
     let (program, errors) = fel_parser::parse(src);
     if !errors.is_empty() {
-        let msg = errors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ");
+        let msg = errors
+            .iter()
+            .map(|e| e.to_string())
+            .collect::<Vec<_>>()
+            .join("; ");
         return Err(format!("parse error: {}", msg));
     }
     // Use a Vec<u8> as the internal buffer (satisfies 'static for Box<dyn Write>),
     // then drain it to `out` after execution.
     let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
     let buf_clone = buf.clone();
-    let mut interp = eval::Interp::new_with_stdlib(
-        Box::new(SharedWriter(buf_clone)),
-        stdlib_dir.to_path_buf(),
-    );
+    let mut interp =
+        eval::Interp::new_with_stdlib(Box::new(SharedWriter(buf_clone)), stdlib_dir.to_path_buf());
     let result = match interp.eval_program(&program) {
-        Ok(_)                           => Ok(()),
-        Err(signal::Signal::Return(_))  => Ok(()),
-        Err(signal::Signal::Error(m))   => Err(m),
-        Err(other)                      => Err(format!("unexpected signal: {:?}", other)),
+        Ok(_) => Ok(()),
+        Err(signal::Signal::Return(_)) => Ok(()),
+        Err(signal::Signal::Error(m)) => Err(m),
+        Err(other) => Err(format!("unexpected signal: {:?}", other)),
     };
     // Flush buffered output to the caller's writer regardless of error.
     let bytes = buf.lock().unwrap().clone();
@@ -108,15 +116,17 @@ impl std::io::Write for SharedWriter {
         self.0.lock().unwrap().extend_from_slice(buf);
         Ok(buf.len())
     }
-    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use value::Value;
     use signal::Signal;
     use std::sync::{Arc, Mutex};
+    use value::Value;
 
     // ── Task 4 eval helper ────────────────────────────────────────────────────
 
@@ -127,10 +137,10 @@ mod tests {
         }
         let mut interp = eval::Interp::new();
         match interp.eval_program(&program) {
-            Ok(v)                        => Ok(v),
+            Ok(v) => Ok(v),
             Err(signal::Signal::Return(v)) => Ok(v),
-            Err(signal::Signal::Error(m))  => Err(m),
-            Err(other)                   => Err(format!("unexpected signal: {:?}", other)),
+            Err(signal::Signal::Error(m)) => Err(m),
+            Err(other) => Err(format!("unexpected signal: {:?}", other)),
         }
     }
 
@@ -140,7 +150,9 @@ mod tests {
     struct SharedBuf(Arc<Mutex<Vec<u8>>>);
 
     impl SharedBuf {
-        fn new() -> Self { SharedBuf(Arc::new(Mutex::new(Vec::new()))) }
+        fn new() -> Self {
+            SharedBuf(Arc::new(Mutex::new(Vec::new())))
+        }
         fn into_string(self) -> String {
             String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
         }
@@ -151,7 +163,9 @@ mod tests {
             self.0.lock().unwrap().extend_from_slice(buf);
             Ok(buf.len())
         }
-        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 
     fn run_capture(src: &str) -> String {
@@ -176,7 +190,11 @@ mod tests {
     fn builtin_map() {
         assert_eq!(
             eval_str("map([1,2,3], fn(x){x*2})"),
-            Ok(Value::array(vec![Value::Int(2), Value::Int(4), Value::Int(6)]))
+            Ok(Value::array(vec![
+                Value::Int(2),
+                Value::Int(4),
+                Value::Int(6)
+            ]))
         );
     }
 
@@ -206,14 +224,18 @@ mod tests {
     fn builtin_push() {
         assert_eq!(
             eval_str("push([1,2], 3)"),
-            Ok(Value::array(vec![Value::Int(1), Value::Int(2), Value::Int(3)]))
+            Ok(Value::array(vec![
+                Value::Int(1),
+                Value::Int(2),
+                Value::Int(3)
+            ]))
         );
     }
 
     #[test]
     fn builtin_first_last_rest() {
         assert_eq!(eval_str("first([10,20,30])"), Ok(Value::Int(10)));
-        assert_eq!(eval_str("last([10,20,30])"),  Ok(Value::Int(30)));
+        assert_eq!(eval_str("last([10,20,30])"), Ok(Value::Int(30)));
         assert_eq!(
             eval_str("rest([10,20,30])"),
             Ok(Value::array(vec![Value::Int(20), Value::Int(30)]))
@@ -224,7 +246,11 @@ mod tests {
     fn builtin_sort() {
         assert_eq!(
             eval_str("sort([3,1,2])"),
-            Ok(Value::array(vec![Value::Int(1), Value::Int(2), Value::Int(3)]))
+            Ok(Value::array(vec![
+                Value::Int(1),
+                Value::Int(2),
+                Value::Int(3)
+            ]))
         );
     }
 
@@ -232,26 +258,44 @@ mod tests {
     fn builtin_reverse() {
         assert_eq!(
             eval_str("reverse([1,2,3])"),
-            Ok(Value::array(vec![Value::Int(3), Value::Int(2), Value::Int(1)]))
+            Ok(Value::array(vec![
+                Value::Int(3),
+                Value::Int(2),
+                Value::Int(1)
+            ]))
         );
     }
 
     #[test]
     fn builtin_keys_values() {
         // keys returns array of keys, values returns array of values
-        assert_eq!(eval_str("len(keys({\"a\": 1, \"b\": 2}))"), Ok(Value::Int(2)));
-        assert_eq!(eval_str("len(values({\"a\": 1, \"b\": 2}))"), Ok(Value::Int(2)));
+        assert_eq!(
+            eval_str("len(keys({\"a\": 1, \"b\": 2}))"),
+            Ok(Value::Int(2))
+        );
+        assert_eq!(
+            eval_str("len(values({\"a\": 1, \"b\": 2}))"),
+            Ok(Value::Int(2))
+        );
     }
 
     #[test]
     fn builtin_range() {
         assert_eq!(
             eval_str("range(1,4)"),
-            Ok(Value::array(vec![Value::Int(1), Value::Int(2), Value::Int(3)]))
+            Ok(Value::array(vec![
+                Value::Int(1),
+                Value::Int(2),
+                Value::Int(3)
+            ]))
         );
         assert_eq!(
             eval_str("range(3)"),
-            Ok(Value::array(vec![Value::Int(0), Value::Int(1), Value::Int(2)]))
+            Ok(Value::array(vec![
+                Value::Int(0),
+                Value::Int(1),
+                Value::Int(2)
+            ]))
         );
     }
 
@@ -259,7 +303,10 @@ mod tests {
     fn builtin_split_join() {
         assert_eq!(
             eval_str("split(\"a,b\", \",\")"),
-            Ok(Value::array(vec![Value::Str("a".into()), Value::Str("b".into())]))
+            Ok(Value::array(vec![
+                Value::Str("a".into()),
+                Value::Str("b".into())
+            ]))
         );
         assert_eq!(
             eval_str("join([\"a\",\"b\"], \"-\")"),
@@ -269,11 +316,17 @@ mod tests {
 
     #[test]
     fn builtin_upper_lower_trim_contains() {
-        assert_eq!(eval_str("upper(\"hello\")"),           Ok(Value::Str("HELLO".into())));
-        assert_eq!(eval_str("lower(\"WORLD\")"),           Ok(Value::Str("world".into())));
-        assert_eq!(eval_str("trim(\"  hi  \")"),           Ok(Value::Str("hi".into())));
-        assert_eq!(eval_str("contains(\"hello\", \"ell\")"), Ok(Value::Bool(true)));
-        assert_eq!(eval_str("contains(\"hello\", \"xyz\")"), Ok(Value::Bool(false)));
+        assert_eq!(eval_str("upper(\"hello\")"), Ok(Value::Str("HELLO".into())));
+        assert_eq!(eval_str("lower(\"WORLD\")"), Ok(Value::Str("world".into())));
+        assert_eq!(eval_str("trim(\"  hi  \")"), Ok(Value::Str("hi".into())));
+        assert_eq!(
+            eval_str("contains(\"hello\", \"ell\")"),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            eval_str("contains(\"hello\", \"xyz\")"),
+            Ok(Value::Bool(false))
+        );
     }
 
     #[test]
@@ -283,15 +336,15 @@ mod tests {
             Ok(Value::Float(f)) => assert!((f - 12.0).abs() < 1e-9),
             other => panic!("expected Float(12.0), got {:?}", other),
         }
-        assert_eq!(eval_str("abs(-9)"),   Ok(Value::Int(9)));
+        assert_eq!(eval_str("abs(-9)"), Ok(Value::Int(9)));
         assert_eq!(eval_str("floor(3.7)"), Ok(Value::Int(3)));
         assert_eq!(eval_str("pow(2,10)"), Ok(Value::Int(1024)));
     }
 
     #[test]
     fn builtin_conversions() {
-        assert_eq!(eval_str("to_str(42)"),      Ok(Value::Str("42".into())));
-        assert_eq!(eval_str("to_int(\"5\")"),   Ok(Value::Int(5)));
+        assert_eq!(eval_str("to_str(42)"), Ok(Value::Str("42".into())));
+        assert_eq!(eval_str("to_int(\"5\")"), Ok(Value::Int(5)));
         assert_eq!(eval_str("to_float(\"2.5\")"), Ok(Value::Float(2.5)));
     }
 
@@ -346,16 +399,16 @@ mod tests {
 
     #[test]
     fn eval_logical_and() {
-        assert_eq!(eval_str("true && true"),  Ok(Value::Bool(true)));
+        assert_eq!(eval_str("true && true"), Ok(Value::Bool(true)));
         assert_eq!(eval_str("true && false"), Ok(Value::Bool(false)));
         assert_eq!(eval_str("false && true"), Ok(Value::Bool(false)));
     }
 
     #[test]
     fn eval_logical_or() {
-        assert_eq!(eval_str("false || true"),  Ok(Value::Bool(true)));
+        assert_eq!(eval_str("false || true"), Ok(Value::Bool(true)));
         assert_eq!(eval_str("false || false"), Ok(Value::Bool(false)));
-        assert_eq!(eval_str("true || false"),  Ok(Value::Bool(true)));
+        assert_eq!(eval_str("true || false"), Ok(Value::Bool(true)));
     }
 
     #[test]
@@ -388,7 +441,10 @@ mod tests {
 
     #[test]
     fn eval_string_concat() {
-        assert_eq!(eval_str("\"hello\" + \" world\""), Ok(Value::Str("hello world".into())));
+        assert_eq!(
+            eval_str("\"hello\" + \" world\""),
+            Ok(Value::Str("hello world".into()))
+        );
     }
 
     #[test]
@@ -412,7 +468,7 @@ mod tests {
         env::set(&g, "x", Value::Int(1));
         let inner = env::enclosed(&g);
         assert_eq!(env::get(&inner, "x"), Some(Value::Int(1))); // sees parent
-        assert!(env::assign(&inner, "x", Value::Int(2)));        // mutates parent binding
+        assert!(env::assign(&inner, "x", Value::Int(2))); // mutates parent binding
         assert_eq!(env::get(&g, "x"), Some(Value::Int(2)));
         assert!(!env::assign(&inner, "missing", Value::Int(9))); // undefined → false
     }
@@ -457,15 +513,30 @@ mod tests {
 
     #[test]
     fn int_arithmetic_basic() {
-        assert_eq!(operator::infix("+",  &Value::Int(3),  &Value::Int(4)),  Ok(Value::Int(7)));
-        assert_eq!(operator::infix("-",  &Value::Int(10), &Value::Int(3)),  Ok(Value::Int(7)));
-        assert_eq!(operator::infix("*",  &Value::Int(3),  &Value::Int(4)),  Ok(Value::Int(12)));
+        assert_eq!(
+            operator::infix("+", &Value::Int(3), &Value::Int(4)),
+            Ok(Value::Int(7))
+        );
+        assert_eq!(
+            operator::infix("-", &Value::Int(10), &Value::Int(3)),
+            Ok(Value::Int(7))
+        );
+        assert_eq!(
+            operator::infix("*", &Value::Int(3), &Value::Int(4)),
+            Ok(Value::Int(12))
+        );
     }
 
     #[test]
     fn int_division_truncates() {
-        assert_eq!(operator::infix("/", &Value::Int(7), &Value::Int(3)), Ok(Value::Int(2)));
-        assert_eq!(operator::infix("%", &Value::Int(7), &Value::Int(3)), Ok(Value::Int(1)));
+        assert_eq!(
+            operator::infix("/", &Value::Int(7), &Value::Int(3)),
+            Ok(Value::Int(2))
+        );
+        assert_eq!(
+            operator::infix("%", &Value::Int(7), &Value::Int(3)),
+            Ok(Value::Int(1))
+        );
     }
 
     #[test]
@@ -482,12 +553,30 @@ mod tests {
 
     #[test]
     fn int_comparisons_return_bool() {
-        assert_eq!(operator::infix("<",  &Value::Int(2), &Value::Int(3)), Ok(Value::Bool(true)));
-        assert_eq!(operator::infix(">",  &Value::Int(3), &Value::Int(2)), Ok(Value::Bool(true)));
-        assert_eq!(operator::infix("<=", &Value::Int(3), &Value::Int(3)), Ok(Value::Bool(true)));
-        assert_eq!(operator::infix(">=", &Value::Int(4), &Value::Int(3)), Ok(Value::Bool(true)));
-        assert_eq!(operator::infix("==", &Value::Int(3), &Value::Int(3)), Ok(Value::Bool(true)));
-        assert_eq!(operator::infix("!=", &Value::Int(3), &Value::Int(4)), Ok(Value::Bool(true)));
+        assert_eq!(
+            operator::infix("<", &Value::Int(2), &Value::Int(3)),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            operator::infix(">", &Value::Int(3), &Value::Int(2)),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            operator::infix("<=", &Value::Int(3), &Value::Int(3)),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            operator::infix(">=", &Value::Int(4), &Value::Int(3)),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            operator::infix("==", &Value::Int(3), &Value::Int(3)),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            operator::infix("!=", &Value::Int(3), &Value::Int(4)),
+            Ok(Value::Bool(true))
+        );
     }
 
     #[test]
@@ -506,8 +595,14 @@ mod tests {
 
     #[test]
     fn float_arithmetic() {
-        assert_eq!(operator::infix("-", &Value::Float(5.5), &Value::Float(0.5)), Ok(Value::Float(5.0)));
-        assert_eq!(operator::infix("*", &Value::Float(2.0), &Value::Float(3.0)), Ok(Value::Float(6.0)));
+        assert_eq!(
+            operator::infix("-", &Value::Float(5.5), &Value::Float(0.5)),
+            Ok(Value::Float(5.0))
+        );
+        assert_eq!(
+            operator::infix("*", &Value::Float(2.0), &Value::Float(3.0)),
+            Ok(Value::Float(6.0))
+        );
     }
 
     #[test]
@@ -524,9 +619,18 @@ mod tests {
 
     #[test]
     fn float_comparisons_return_bool() {
-        assert_eq!(operator::infix("<",  &Value::Float(1.0), &Value::Float(2.0)), Ok(Value::Bool(true)));
-        assert_eq!(operator::infix("==", &Value::Float(3.0), &Value::Float(3.0)), Ok(Value::Bool(true)));
-        assert_eq!(operator::infix("!=", &Value::Float(1.0), &Value::Float(2.0)), Ok(Value::Bool(true)));
+        assert_eq!(
+            operator::infix("<", &Value::Float(1.0), &Value::Float(2.0)),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            operator::infix("==", &Value::Float(3.0), &Value::Float(3.0)),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            operator::infix("!=", &Value::Float(1.0), &Value::Float(2.0)),
+            Ok(Value::Bool(true))
+        );
     }
 
     #[test]
@@ -588,17 +692,29 @@ mod tests {
 
     #[test]
     fn prefix_bang() {
-        assert_eq!(operator::prefix("!", &Value::Bool(true)),  Ok(Value::Bool(false)));
-        assert_eq!(operator::prefix("!", &Value::Bool(false)), Ok(Value::Bool(true)));
-        assert_eq!(operator::prefix("!", &Value::Null),        Ok(Value::Bool(true)));
+        assert_eq!(
+            operator::prefix("!", &Value::Bool(true)),
+            Ok(Value::Bool(false))
+        );
+        assert_eq!(
+            operator::prefix("!", &Value::Bool(false)),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(operator::prefix("!", &Value::Null), Ok(Value::Bool(true)));
         // anything else → false
-        assert_eq!(operator::prefix("!", &Value::Int(42)),     Ok(Value::Bool(false)));
+        assert_eq!(
+            operator::prefix("!", &Value::Int(42)),
+            Ok(Value::Bool(false))
+        );
     }
 
     #[test]
     fn prefix_minus() {
-        assert_eq!(operator::prefix("-", &Value::Int(5)),    Ok(Value::Int(-5)));
-        assert_eq!(operator::prefix("-", &Value::Float(3.5)), Ok(Value::Float(-3.5)));
+        assert_eq!(operator::prefix("-", &Value::Int(5)), Ok(Value::Int(-5)));
+        assert_eq!(
+            operator::prefix("-", &Value::Float(3.5)),
+            Ok(Value::Float(-3.5))
+        );
         // non-numeric → error
         assert!(matches!(
             operator::prefix("-", &Value::Bool(true)),
@@ -805,7 +921,10 @@ mod tests {
         // FEL hash literals preserve source order (IndexMap); json_encode must too.
         // "name" comes before "age" in source — must appear first in JSON, not alphabetical.
         let result = eval_str(r#"json_encode({"name": "Alice", "age": 31})"#);
-        assert_eq!(result, Ok(Value::Str(r#"{"name":"Alice","age":31}"#.into())));
+        assert_eq!(
+            result,
+            Ok(Value::Str(r#"{"name":"Alice","age":31}"#.into()))
+        );
     }
 
     #[test]

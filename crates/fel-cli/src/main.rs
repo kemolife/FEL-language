@@ -19,6 +19,8 @@ enum Cmd {
         #[arg(long)]
         emit_llvm: bool,
     },
+    /// Run a FEL program with the tree-walking interpreter.
+    Run { file: PathBuf },
     /// Run the FEL language server over stdio.
     Lsp,
 }
@@ -31,6 +33,23 @@ fn main() -> ExitCode {
             out,
             emit_llvm,
         } => run_compile(file, out, emit_llvm),
+        Cmd::Run { file } => {
+            let src = match std::fs::read_to_string(&file) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: cannot read {}: {e}", file.display());
+                    return ExitCode::FAILURE;
+                }
+            };
+            let mut out = std::io::stdout().lock();
+            match fel_interp::run_source(&src, &mut out) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Cmd::Lsp => {
             let stdin = std::io::stdin();
             let stdout = std::io::stdout();
