@@ -84,7 +84,10 @@ mod parser_tests {
 
     #[test]
     fn function_literal_and_call() {
-        assert_eq!(round("let f = fn(a, b) { a + b };"), "let f = fn(a, b) (a + b);");
+        assert_eq!(
+            round("let f = fn(a, b) { a + b };"),
+            "let f = fn(a, b) (a + b);"
+        );
         assert_eq!(round("f(1, 2)"), "f(1, 2)");
     }
 
@@ -106,17 +109,17 @@ mod parser_tests {
 
     #[test]
     fn try_throw_yield() {
-        assert_eq!(
-            round("try { 1 } catch (e) { e }"),
-            "try 1 catch (e) e"
-        );
+        assert_eq!(round("try { 1 } catch (e) { e }"), "try 1 catch (e) e");
         assert_eq!(round("throw \"boom\";"), "throw boom;");
         assert_eq!(round("yield 5"), "yield 5");
     }
 
     #[test]
     fn type_hints_are_discarded() {
-        assert_eq!(round("let f = fn(a: Int, b: Int): Int { a };"), "let f = fn(a, b) a;");
+        assert_eq!(
+            round("let f = fn(a: Int, b: Int): Int { a };"),
+            "let f = fn(a, b) a;"
+        );
     }
 
     #[test]

@@ -2,7 +2,11 @@ use crate::ast::{Block, Expr, MatchArm, Program, Stmt};
 use std::fmt;
 
 fn join_exprs(items: &[Expr], sep: &str) -> String {
-    items.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(sep)
+    items
+        .iter()
+        .map(|e| e.to_string())
+        .collect::<Vec<_>>()
+        .join(sep)
 }
 
 impl fmt::Display for Program {
@@ -45,7 +49,14 @@ impl fmt::Display for Stmt {
             Stmt::InterfaceDef { name, methods, .. } => {
                 write!(f, "interface {} {{ {} }}", name, methods.join(", "))
             }
-            Stmt::MethodDef { recv_var, recv_type, name, params, body, .. } => {
+            Stmt::MethodDef {
+                recv_var,
+                recv_type,
+                name,
+                params,
+                body,
+                ..
+            } => {
                 write!(
                     f,
                     "fn ({} {}) {}({}) {}",
@@ -71,8 +82,12 @@ impl fmt::Display for Expr {
             Expr::Bool(b, _) => write!(f, "{}", if *b { "true" } else { "false" }),
             Expr::Null(_) => write!(f, "null"),
             Expr::Prefix { op, right, .. } => write!(f, "({}{})", op, right),
-            Expr::Infix { op, left, right, .. } => write!(f, "({} {} {})", left, op, right),
-            Expr::If { cond, then, alt, .. } => {
+            Expr::Infix {
+                op, left, right, ..
+            } => write!(f, "({} {} {})", left, op, right),
+            Expr::If {
+                cond, then, alt, ..
+            } => {
                 write!(f, "if{} {}", cond, then)?;
                 if let Some(a) = alt {
                     write!(f, " else {}", a)?;
@@ -80,7 +95,9 @@ impl fmt::Display for Expr {
                 Ok(())
             }
             Expr::While { cond, body, .. } => write!(f, "while{} {}", cond, body),
-            Expr::ForIn { var, iter, body, .. } => {
+            Expr::ForIn {
+                var, iter, body, ..
+            } => {
                 write!(f, "for ({} in {}) {}", var, iter, body)
             }
             Expr::Func { params, body, .. } => {
@@ -94,26 +111,39 @@ impl fmt::Display for Expr {
                 write!(f, "{{{}}}", parts.join(", "))
             }
             Expr::Index { left, index, .. } => write!(f, "({}[{}])", left, index),
-            Expr::StructLit { type_name, fields, .. } => {
-                let parts: Vec<String> =
-                    fields.iter().map(|(n, e)| format!("{}: {}", n, e)).collect();
+            Expr::StructLit {
+                type_name, fields, ..
+            } => {
+                let parts: Vec<String> = fields
+                    .iter()
+                    .map(|(n, e)| format!("{}: {}", n, e))
+                    .collect();
                 write!(f, "{}{{{}}}", type_name, parts.join(", "))
             }
             Expr::Match { subject, arms, .. } => {
-                let parts: Vec<String> = arms.iter().map(MatchArm::to_string).collect();
+                let parts: Vec<String> = arms.iter().map(|arm| arm.to_string()).collect();
                 write!(f, "match ({}) {{ {} }}", subject, parts.join(", "))
             }
             Expr::Yield { value, .. } => write!(f, "yield {}", value),
-            Expr::Try { body, catch_var, handler, .. } => {
+            Expr::Try {
+                body,
+                catch_var,
+                handler,
+                ..
+            } => {
                 write!(f, "try {} catch ({}) {}", body, catch_var, handler)
             }
         }
     }
 }
 
-impl MatchArm {
-    fn to_string(&self) -> String {
-        let p = self.pattern.as_ref().map(|e| e.to_string()).unwrap_or_else(|| "_".into());
-        format!("{} => {}", p, self.result)
+impl fmt::Display for MatchArm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let p = self
+            .pattern
+            .as_ref()
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "_".into());
+        write!(f, "{} => {}", p, self.result)
     }
 }

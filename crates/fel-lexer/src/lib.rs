@@ -16,11 +16,28 @@ mod tests {
         assert_eq!(
             types("= == => ! != < <= > >= + += - -= * *= / /= % %= && ||"),
             vec![
-                T::Assign, T::Eq, T::FatArrow, T::Bang, T::NotEq,
-                T::Lt, T::LtEq, T::Gt, T::GtEq,
-                T::Plus, T::PlusAssign, T::Minus, T::MinusAssign,
-                T::Asterisk, T::AsteriskAssign, T::Slash, T::SlashAssign,
-                T::Percent, T::PercentAssign, T::And, T::Or, T::Eof,
+                T::Assign,
+                T::Eq,
+                T::FatArrow,
+                T::Bang,
+                T::NotEq,
+                T::Lt,
+                T::LtEq,
+                T::Gt,
+                T::GtEq,
+                T::Plus,
+                T::PlusAssign,
+                T::Minus,
+                T::MinusAssign,
+                T::Asterisk,
+                T::AsteriskAssign,
+                T::Slash,
+                T::SlashAssign,
+                T::Percent,
+                T::PercentAssign,
+                T::And,
+                T::Or,
+                T::Eof,
             ]
         );
     }
@@ -28,8 +45,7 @@ mod tests {
     #[test]
     fn identifiers_keywords_numbers() {
         let toks = tokenize("let x = 12 + 3.5; foo_bar");
-        let pairs: Vec<(T, String)> =
-            toks.iter().map(|t| (t.ty, t.literal.clone())).collect();
+        let pairs: Vec<(T, String)> = toks.iter().map(|t| (t.ty, t.literal.clone())).collect();
         assert_eq!(pairs[0], (T::Let, "let".into()));
         assert_eq!(pairs[1], (T::Ident, "x".into()));
         assert_eq!(pairs[2], (T::Assign, "=".into()));

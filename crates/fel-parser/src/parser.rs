@@ -160,7 +160,11 @@ impl Parser {
         if !self.expect_peek(TokenType::RBrace) {
             return None;
         }
-        Some(Stmt::InterfaceDef { name, methods, span })
+        Some(Stmt::InterfaceDef {
+            name,
+            methods,
+            span,
+        })
     }
 
     /// Comma-separated bare identifiers up to (not including) `}`.
@@ -248,7 +252,11 @@ impl Parser {
         if self.stream.peek_is(TokenType::Semicolon) {
             self.stream.next();
         }
-        Some(Stmt::Assign { name, value, span: tok.span })
+        Some(Stmt::Assign {
+            name,
+            value,
+            span: tok.span,
+        })
     }
 
     fn parse_compound_assign_statement(&mut self, op: &'static str) -> Option<Stmt> {
@@ -267,7 +275,11 @@ impl Parser {
             right: Box::new(rhs),
             span: op_span,
         };
-        Some(Stmt::Assign { name, value: combined, span: tok.span })
+        Some(Stmt::Assign {
+            name,
+            value: combined,
+            span: tok.span,
+        })
     }
 
     fn parse_expression(&mut self, priority: u8) -> Option<Expr> {
@@ -351,7 +363,11 @@ impl Parser {
         let op = tok.literal.clone();
         self.stream.next();
         let right = self.parse_expression(PREFIX)?;
-        Some(Expr::Prefix { op, right: Box::new(right), span: tok.span })
+        Some(Expr::Prefix {
+            op,
+            right: Box::new(right),
+            span: tok.span,
+        })
     }
 
     fn parse_infix_expression(&mut self, left: Expr) -> Expr {
@@ -362,7 +378,12 @@ impl Parser {
         let right = self.parse_expression(priority);
         // PHP stores possibly-null right; mirror by substituting Null on failure.
         let right = right.unwrap_or(Expr::Null(tok.span));
-        Expr::Infix { op, left: Box::new(left), right: Box::new(right), span: tok.span }
+        Expr::Infix {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+            span: tok.span,
+        }
     }
 
     fn parse_grouped_expression(&mut self) -> Option<Expr> {
@@ -408,7 +429,10 @@ impl Parser {
                 let nested = self.parse_if_expression()?;
                 let nested_span = expr_span(&nested);
                 alt = Some(Block {
-                    stmts: vec![Stmt::Expr { expr: nested, span: nested_span }],
+                    stmts: vec![Stmt::Expr {
+                        expr: nested,
+                        span: nested_span,
+                    }],
                 });
             } else {
                 if !self.expect_peek(TokenType::LBrace) {
@@ -417,7 +441,12 @@ impl Parser {
                 alt = Some(self.parse_block_statement());
             }
         }
-        Some(Expr::If { cond: Box::new(cond), then, alt, span })
+        Some(Expr::If {
+            cond: Box::new(cond),
+            then,
+            alt,
+            span,
+        })
     }
 
     fn parse_while_expression(&mut self) -> Option<Expr> {
@@ -434,7 +463,11 @@ impl Parser {
             return None;
         }
         let body = self.parse_block_statement();
-        Some(Expr::While { cond: Box::new(cond), body, span })
+        Some(Expr::While {
+            cond: Box::new(cond),
+            body,
+            span,
+        })
     }
 
     fn parse_for_in_expression(&mut self) -> Option<Expr> {
@@ -458,7 +491,12 @@ impl Parser {
             return None;
         }
         let body = self.parse_block_statement();
-        Some(Expr::ForIn { var, iter: Box::new(iter), body, span })
+        Some(Expr::ForIn {
+            var,
+            iter: Box::new(iter),
+            body,
+            span,
+        })
     }
 
     fn parse_function_literal(&mut self) -> Option<Expr> {
@@ -512,7 +550,11 @@ impl Parser {
     fn parse_call_expression(&mut self, func: Expr) -> Expr {
         let span = Self::span_of(self.stream.cur());
         let args = self.parse_expression_list(TokenType::RParen);
-        Expr::Call { func: Box::new(func), args, span }
+        Expr::Call {
+            func: Box::new(func),
+            args,
+            span,
+        }
     }
 
     fn parse_array_literal(&mut self) -> Expr {
@@ -551,7 +593,11 @@ impl Parser {
         if !self.expect_peek(TokenType::RBracket) {
             return None;
         }
-        Some(Expr::Index { left: Box::new(left), index: Box::new(index), span })
+        Some(Expr::Index {
+            left: Box::new(left),
+            index: Box::new(index),
+            span,
+        })
     }
 
     fn parse_hash_literal(&mut self) -> Option<Expr> {
@@ -583,7 +629,11 @@ impl Parser {
         }
         let key_tok = self.stream.cur().clone();
         let key = Expr::Str(key_tok.literal, key_tok.span);
-        Some(Expr::Index { left: Box::new(left), index: Box::new(key), span })
+        Some(Expr::Index {
+            left: Box::new(left),
+            index: Box::new(key),
+            span,
+        })
     }
 
     fn parse_struct_literal(&mut self, left: Expr) -> Option<Expr> {
@@ -615,7 +665,11 @@ impl Parser {
         if !self.expect_peek(TokenType::RBrace) {
             return None;
         }
-        Some(Expr::StructLit { type_name, fields, span })
+        Some(Expr::StructLit {
+            type_name,
+            fields,
+            span,
+        })
     }
 
     fn parse_match_expression(&mut self) -> Option<Expr> {
@@ -634,13 +688,12 @@ impl Parser {
         let mut arms = Vec::new();
         while !self.stream.peek_is(TokenType::RBrace) {
             self.stream.next();
-            let pattern = if self.stream.cur_is(TokenType::Ident)
-                && self.stream.cur().literal == "_"
-            {
-                None
-            } else {
-                Some(self.parse_expression(LOWEST)?)
-            };
+            let pattern =
+                if self.stream.cur_is(TokenType::Ident) && self.stream.cur().literal == "_" {
+                    None
+                } else {
+                    Some(self.parse_expression(LOWEST)?)
+                };
             if !self.expect_peek(TokenType::FatArrow) {
                 return None;
             }
@@ -654,7 +707,11 @@ impl Parser {
         if !self.expect_peek(TokenType::RBrace) {
             return None;
         }
-        Some(Expr::Match { subject: Box::new(subject), arms, span })
+        Some(Expr::Match {
+            subject: Box::new(subject),
+            arms,
+            span,
+        })
     }
 
     fn parse_try_expression(&mut self) -> Option<Expr> {
@@ -680,14 +737,22 @@ impl Parser {
             return None;
         }
         let handler = self.parse_block_statement();
-        Some(Expr::Try { body, catch_var, handler, span })
+        Some(Expr::Try {
+            body,
+            catch_var,
+            handler,
+            span,
+        })
     }
 
     fn parse_yield_expression(&mut self) -> Option<Expr> {
         let span = Self::span_of(self.stream.cur());
         self.stream.next();
         let value = self.parse_expression(LOWEST)?;
-        Some(Expr::Yield { value: Box::new(value), span })
+        Some(Expr::Yield {
+            value: Box::new(value),
+            span,
+        })
     }
 
     fn expect_peek(&mut self, t: TokenType) -> bool {
@@ -758,7 +823,21 @@ fn is_infix(t: TokenType) -> bool {
     use TokenType::*;
     matches!(
         t,
-        Plus | Minus | Asterisk | Slash | Percent | Eq | NotEq | Lt | Gt | LtEq | GtEq | And
-            | Or | LParen | LBracket | Dot | LBrace
+        Plus | Minus
+            | Asterisk
+            | Slash
+            | Percent
+            | Eq
+            | NotEq
+            | Lt
+            | Gt
+            | LtEq
+            | GtEq
+            | And
+            | Or
+            | LParen
+            | LBracket
+            | Dot
+            | LBrace
     )
 }

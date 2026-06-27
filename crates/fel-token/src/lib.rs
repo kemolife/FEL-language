@@ -1,12 +1,12 @@
-mod span;
-mod token_type;
-mod token;
 mod keywords;
+mod span;
+mod token;
+mod token_type;
 
-pub use span::Span;
-pub use token_type::TokenType;
-pub use token::Token;
 pub use keywords::lookup_keyword;
+pub use span::Span;
+pub use token::Token;
+pub use token_type::TokenType;
 
 #[cfg(test)]
 mod tests {

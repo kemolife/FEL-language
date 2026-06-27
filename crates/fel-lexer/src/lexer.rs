@@ -33,7 +33,11 @@ impl Lexer {
         match self.ch {
             b'"' => {
                 let s = self.read_string();
-                Token::new(TokenType::Str, s.clone(), Span::new(line, col, s.len().max(1) as u32))
+                Token::new(
+                    TokenType::Str,
+                    s.clone(),
+                    Span::new(line, col, s.len().max(1) as u32),
+                )
             }
             b'=' => match self.peek_char() {
                 b'=' => self.two_char(TokenType::Eq, line, col),
@@ -150,13 +154,21 @@ impl Lexer {
         }
         if is_digit(self.ch) {
             let (literal, is_float) = self.read_number();
-            let ty = if is_float { TokenType::Float } else { TokenType::Int };
+            let ty = if is_float {
+                TokenType::Float
+            } else {
+                TokenType::Int
+            };
             let len = literal.len().max(1) as u32;
             return Token::new(ty, literal, Span::new(line, col, len));
         }
         let ch = self.ch;
         self.read_char();
-        Token::new(TokenType::Illegal, (ch as char).to_string(), Span::new(line, col, 1))
+        Token::new(
+            TokenType::Illegal,
+            (ch as char).to_string(),
+            Span::new(line, col, 1),
+        )
     }
 
     fn read_char(&mut self) {

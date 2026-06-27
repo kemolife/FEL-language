@@ -28,7 +28,11 @@ fn every_example_parses_without_errors() {
         );
         checked += 1;
     }
-    assert!(checked >= 14, "expected to check >=14 examples, got {}", checked);
+    assert!(
+        checked >= 14,
+        "expected to check >=14 examples, got {}",
+        checked
+    );
 }
 
 #[test]
