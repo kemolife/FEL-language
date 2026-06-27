@@ -218,6 +218,7 @@ dependencies = [
  "fel-ast",
  "fel-parser",
  "indexmap",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,10 +1,12 @@
 use std::cell::RefCell;
+use std::io::Write;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
 
 use fel_ast::{Block, Expr, Program, Stmt};
 
+use crate::builtins;
 use crate::env::{self, Env};
 use crate::operator;
 use crate::signal::{EvalResult, Signal};
@@ -23,15 +25,19 @@ pub fn is_truthy(v: &Value) -> bool {
 
 // ── Interp ────────────────────────────────────────────────────────────────────
 
-/// The main interpreter. Holds the global environment.
-/// Output sink for `display` (builtins) is deferred to Task 6.
+/// The main interpreter. Holds the global environment and output sink.
 pub struct Interp {
     pub global: Env,
+    pub output: Box<dyn Write>,
 }
 
 impl Interp {
     pub fn new() -> Self {
-        Interp { global: env::new_global() }
+        Interp { global: env::new_global(), output: Box::new(std::io::stdout()) }
+    }
+
+    pub fn with_output(output: Box<dyn Write>) -> Self {
+        Interp { global: env::new_global(), output }
     }
 
     /// Evaluate a full program. Unwraps a top-level `Return` signal.
@@ -158,8 +164,13 @@ impl Interp {
 
             // Identifier
             Expr::Ident(name, _) => {
-                env::get(env, name)
-                    .ok_or_else(|| Signal::Error(format!("identifier not found: {}", name)))
+                if let Some(v) = env::get(env, name) {
+                    return Ok(v);
+                }
+                if let Some(v) = builtins::lookup(name) {
+                    return Ok(v);
+                }
+                Err(Signal::Error(format!("identifier not found: {}", name)))
             }
 
             // Prefix
@@ -251,13 +262,117 @@ impl Interp {
                 })))
             }
 
-            // Call: eval callee, eval args left-to-right, apply
+            // Call: special-case display/print/map/filter/reduce/sort_by/every/some/find,
+            // then fall back to eval callee + apply.
             Expr::Call { func, args, .. } => {
-                let callee = self.eval_expr(func, env)?;
+                // Eval args first (needed for all cases)
                 let mut arg_vals = Vec::with_capacity(args.len());
                 for a in args {
                     arg_vals.push(self.eval_expr(a, env)?);
                 }
+
+                // Special-case: display / print / higher-order by callee name
+                if let Expr::Ident(name, _) = func.as_ref() {
+                    match name.as_str() {
+                        "display" | "print" => {
+                            for v in &arg_vals {
+                                let line = format!("{}\n", v.inspect());
+                                let _ = self.output.write_all(line.as_bytes());
+                            }
+                            return Ok(Value::Null);
+                        }
+                        "map" => {
+                            if arg_vals.len() != 2 { return Err(Signal::Error("map: want 2 args (arr, fn)".into())); }
+                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("map: arg 1 must be ARRAY".into())) };
+                            let func_val = arg_vals[1].clone();
+                            let elements = arr.borrow().clone();
+                            let mut result = Vec::with_capacity(elements.len());
+                            for el in elements {
+                                let mapped = self.apply(func_val.clone(), vec![el])?;
+                                result.push(mapped);
+                            }
+                            return Ok(Value::array(result));
+                        }
+                        "filter" => {
+                            if arg_vals.len() != 2 { return Err(Signal::Error("filter: want 2 args (arr, fn)".into())); }
+                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("filter: arg 1 must be ARRAY".into())) };
+                            let func_val = arg_vals[1].clone();
+                            let elements = arr.borrow().clone();
+                            let mut result = Vec::new();
+                            for el in elements {
+                                let keep = self.apply(func_val.clone(), vec![el.clone()])?;
+                                if is_truthy(&keep) { result.push(el); }
+                            }
+                            return Ok(Value::array(result));
+                        }
+                        "reduce" => {
+                            if arg_vals.len() != 3 { return Err(Signal::Error("reduce: want 3 args (arr, fn, initial)".into())); }
+                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("reduce: arg 1 must be ARRAY".into())) };
+                            let func_val = arg_vals[1].clone();
+                            let mut acc = arg_vals[2].clone();
+                            let elements = arr.borrow().clone();
+                            for el in elements {
+                                acc = self.apply(func_val.clone(), vec![acc, el])?;
+                            }
+                            return Ok(acc);
+                        }
+                        "sort_by" => {
+                            if arg_vals.len() != 2 { return Err(Signal::Error("sort_by: want 2 args (arr, fn)".into())); }
+                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("sort_by: arg 1 must be ARRAY".into())) };
+                            let func_val = arg_vals[1].clone();
+                            let elements = arr.borrow().clone();
+                            let mut sort_err: Option<Signal> = None;
+                            // collect keys first to avoid calling self in closure
+                            let mut keyed: Vec<(String, Value)> = Vec::with_capacity(elements.len());
+                            for el in &elements {
+                                match self.apply(func_val.clone(), vec![el.clone()]) {
+                                    Ok(k) => keyed.push((k.inspect(), el.clone())),
+                                    Err(e) => { sort_err = Some(e); break; }
+                                }
+                            }
+                            if let Some(e) = sort_err { return Err(e); }
+                            keyed.sort_by(|a, b| a.0.cmp(&b.0));
+                            let sorted: Vec<Value> = keyed.into_iter().map(|(_, v)| v).collect();
+                            return Ok(Value::array(sorted));
+                        }
+                        "every" => {
+                            if arg_vals.len() != 2 { return Err(Signal::Error("every: want 2 args (arr, fn)".into())); }
+                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("every: arg 1 must be ARRAY".into())) };
+                            let func_val = arg_vals[1].clone();
+                            let elements = arr.borrow().clone();
+                            for el in elements {
+                                let r = self.apply(func_val.clone(), vec![el])?;
+                                if !is_truthy(&r) { return Ok(Value::Bool(false)); }
+                            }
+                            return Ok(Value::Bool(true));
+                        }
+                        "some" => {
+                            if arg_vals.len() != 2 { return Err(Signal::Error("some: want 2 args (arr, fn)".into())); }
+                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("some: arg 1 must be ARRAY".into())) };
+                            let func_val = arg_vals[1].clone();
+                            let elements = arr.borrow().clone();
+                            for el in elements {
+                                let r = self.apply(func_val.clone(), vec![el])?;
+                                if is_truthy(&r) { return Ok(Value::Bool(true)); }
+                            }
+                            return Ok(Value::Bool(false));
+                        }
+                        "find" => {
+                            if arg_vals.len() != 2 { return Err(Signal::Error("find: want 2 args (arr, fn)".into())); }
+                            let arr = match &arg_vals[0] { Value::Array(rc) => rc.clone(), _ => return Err(Signal::Error("find: arg 1 must be ARRAY".into())) };
+                            let func_val = arg_vals[1].clone();
+                            let elements = arr.borrow().clone();
+                            for el in elements {
+                                let r = self.apply(func_val.clone(), vec![el.clone()])?;
+                                if is_truthy(&r) { return Ok(el); }
+                            }
+                            return Ok(Value::Null);
+                        }
+                        _ => {}
+                    }
+                }
+
+                let callee = self.eval_expr(func, env)?;
                 self.apply(callee, arg_vals)
             }
 
