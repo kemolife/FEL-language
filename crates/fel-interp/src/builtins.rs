@@ -5,6 +5,7 @@
 //! Higher-order builtins (map/filter/reduce/sort_by/every/some/find) and
 //! `display`/`print` are special-cased directly in `eval.rs`.
 
+use std::io::{BufRead, Write};
 use std::rc::Rc;
 
 use crate::signal::{EvalResult, Signal};
@@ -72,6 +73,9 @@ pub fn lookup(name: &str) -> Option<Value> {
         "implements" => Some(builtin!("implements",  builtin_implements)),
         "json_encode" => Some(builtin!("json_encode", builtin_json_encode)),
         "json_decode" => Some(builtin!("json_decode", builtin_json_decode)),
+        "read_file"  => Some(builtin!("read_file",   builtin_read_file)),
+        "write_file" => Some(builtin!("write_file",  builtin_write_file)),
+        "readline"   => Some(builtin!("readline",    builtin_readline)),
         _ => None,
     }
 }
@@ -269,12 +273,16 @@ fn builtin_substr(args: Vec<Value>) -> EvalResult {
 fn builtin_pad_left(args: Vec<Value>) -> EvalResult {
     if args.len() != 3 { return err("pad_left: want 3 args (str, len, pad)"); }
     let s    = match &args[0] { Value::Str(s) => s.to_string(), _ => return err("pad_left: arg 1 must be STRING") };
-    let len  = match &args[1] { Value::Int(n) => *n as usize,   _ => return err("pad_left: arg 2 must be INTEGER") };
+    let n    = match &args[1] { Value::Int(n) => *n,            _ => return err("pad_left: arg 2 must be INTEGER") };
     let pad  = match &args[2] { Value::Str(s) => s.to_string(), _ => return err("pad_left: arg 3 must be STRING") };
-    if s.len() >= len || pad.is_empty() {
+    // PHP str_pad: if target length <= current length (or negative), return unchanged
+    if n < 0 { return Ok(Value::Str(s.into())); }
+    let target = n as usize;
+    let char_count = s.chars().count();
+    if char_count >= target || pad.is_empty() {
         return Ok(Value::Str(s.into()));
     }
-    let needed = len - s.len();
+    let needed = target - char_count;
     let pad_str: String = pad.chars().cycle().take(needed).collect();
     Ok(Value::Str(format!("{}{}", pad_str, s).into()))
 }
@@ -282,12 +290,16 @@ fn builtin_pad_left(args: Vec<Value>) -> EvalResult {
 fn builtin_pad_right(args: Vec<Value>) -> EvalResult {
     if args.len() != 3 { return err("pad_right: want 3 args (str, len, pad)"); }
     let s    = match &args[0] { Value::Str(s) => s.to_string(), _ => return err("pad_right: arg 1 must be STRING") };
-    let len  = match &args[1] { Value::Int(n) => *n as usize,   _ => return err("pad_right: arg 2 must be INTEGER") };
+    let n    = match &args[1] { Value::Int(n) => *n,            _ => return err("pad_right: arg 2 must be INTEGER") };
     let pad  = match &args[2] { Value::Str(s) => s.to_string(), _ => return err("pad_right: arg 3 must be STRING") };
-    if s.len() >= len || pad.is_empty() {
+    // PHP str_pad: if target length <= current length (or negative), return unchanged
+    if n < 0 { return Ok(Value::Str(s.into())); }
+    let target = n as usize;
+    let char_count = s.chars().count();
+    if char_count >= target || pad.is_empty() {
         return Ok(Value::Str(s.into()));
     }
-    let needed = len - s.len();
+    let needed = target - char_count;
     let pad_str: String = pad.chars().cycle().take(needed).collect();
     Ok(Value::Str(format!("{}{}", s, pad_str).into()))
 }
@@ -324,7 +336,7 @@ fn builtin_values(args: Vec<Value>) -> EvalResult {
 
 fn builtin_range(args: Vec<Value>) -> EvalResult {
     let n = args.len();
-    if n < 1 || n > 3 { return err("range: want 1-3 args"); }
+    if !(1..=3).contains(&n) { return err("range: want 1-3 args"); }
     let (start, end, step) = match n {
         1 => (0i64, match &args[0] { Value::Int(v) => *v, _ => return err("range: args must be INTEGER") }, 1i64),
         2 => (
@@ -387,7 +399,7 @@ fn builtin_sort(args: Vec<Value>) -> EvalResult {
     match &args[0] {
         Value::Array(rc) => {
             let mut v = rc.borrow().clone();
-            v.sort_by(|a, b| a.inspect().cmp(&b.inspect()));
+            v.sort_by_key(|a| a.inspect());
             Ok(Value::array(v))
         }
         _ => err("sort: want 1 ARRAY arg"),
@@ -454,7 +466,7 @@ fn builtin_zip(args: Vec<Value>) -> EvalResult {
 
 fn builtin_slice(args: Vec<Value>) -> EvalResult {
     let n = args.len();
-    if n < 2 || n > 3 { return err("slice: want 2-3 args (arr, start, length?)"); }
+    if !(2..=3).contains(&n) { return err("slice: want 2-3 args (arr, start, length?)"); }
     let arr = match &args[0] { Value::Array(rc) => rc.clone(), _ => return err("slice: arg 1 must be ARRAY") };
     let start = match &args[1] { Value::Int(n) => *n, _ => return err("slice: start must be INT") };
     let v = arr.borrow();
@@ -524,7 +536,7 @@ fn builtin_ceil(args: Vec<Value>) -> EvalResult {
 
 fn builtin_round(args: Vec<Value>) -> EvalResult {
     let n = args.len();
-    if n < 1 || n > 2 { return err("round: want 1-2 args"); }
+    if !(1..=2).contains(&n) { return err("round: want 1-2 args"); }
     let v = match numeric_f64(&args[0]) { Some(v) => v, None => return err("round: want INT or FLOAT arg") };
     if n == 2 {
         let prec = match &args[1] { Value::Int(p) => *p, _ => return err("round: precision must be INT") };
@@ -551,7 +563,7 @@ fn builtin_max(args: Vec<Value>) -> EvalResult {
 
 fn builtin_log(args: Vec<Value>) -> EvalResult {
     let n = args.len();
-    if n < 1 || n > 2 { return err("log: want 1-2 args"); }
+    if !(1..=2).contains(&n) { return err("log: want 1-2 args"); }
     let v = match numeric_f64(&args[0]) { Some(v) => v, None => return err("log: want INT or FLOAT arg") };
     if n == 2 {
         let base = match numeric_f64(&args[1]) { Some(v) => v, None => return err("log: base must be INT or FLOAT") };
@@ -663,5 +675,69 @@ fn builtin_json_decode(args: Vec<Value>) -> EvalResult {
     match serde_json::from_str::<serde_json::Value>(&s) {
         Ok(j)  => Ok(json_to_value(j)),
         Err(e) => err(format!("json_decode: {}", e)),
+    }
+}
+
+// ── read_file / write_file / readline ────────────────────────────────────────
+
+fn builtin_read_file(args: Vec<Value>) -> EvalResult {
+    if args.len() != 1 {
+        return err("read_file: want 1 STRING arg (path)");
+    }
+    let path = match &args[0] {
+        Value::Str(s) => s.to_string(),
+        _ => return err("read_file: want 1 STRING arg (path)"),
+    };
+    if !std::path::Path::new(&path).exists() {
+        return err(format!("read_file: file not found: {}", path));
+    }
+    match std::fs::read_to_string(&path) {
+        Ok(contents) => Ok(Value::Str(contents.into())),
+        Err(_)       => err(format!("read_file: could not read: {}", path)),
+    }
+}
+
+fn builtin_write_file(args: Vec<Value>) -> EvalResult {
+    if args.len() != 2 {
+        return err("write_file: want 2 args (path, content)");
+    }
+    let path = match &args[0] {
+        Value::Str(s) => s.to_string(),
+        _ => return err("write_file: arg 1 must be STRING (path)"),
+    };
+    let content = match &args[1] {
+        Value::Str(s) => s.to_string(),
+        _ => return err("write_file: arg 2 must be STRING (content)"),
+    };
+    let bytes = content.as_bytes();
+    match std::fs::File::create(&path) {
+        Ok(mut f) => match f.write_all(bytes) {
+            Ok(()) => Ok(Value::Int(bytes.len() as i64)),
+            Err(_) => err(format!("write_file: could not write: {}", path)),
+        },
+        Err(_) => err(format!("write_file: could not write: {}", path)),
+    }
+}
+
+fn builtin_readline(args: Vec<Value>) -> EvalResult {
+    // Optional prompt argument (ignored in non-interactive use, but printed if present)
+    if args.len() > 1 {
+        return err("readline: want 0 or 1 args (prompt?)");
+    }
+    if let Some(Value::Str(prompt)) = args.first() {
+        // Print prompt without newline, then flush
+        print!("{}", prompt);
+        let _ = std::io::stdout().flush();
+    }
+    let stdin = std::io::stdin();
+    let mut line = String::new();
+    match stdin.lock().read_line(&mut line) {
+        Ok(0) => Ok(Value::Null), // EOF
+        Ok(_) => {
+            // strip trailing newline (matches PHP rtrim($line, "\n"))
+            if line.ends_with('\n') { line.pop(); }
+            Ok(Value::Str(line.into()))
+        }
+        Err(_) => Ok(Value::Null),
     }
 }

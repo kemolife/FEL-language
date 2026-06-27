@@ -16,11 +16,7 @@ use crate::value::{FuncObj, InterfaceObj, StructInstanceObj, StructTypeObj, Valu
 
 /// Port of PHP `Values::isTruthy`: only `Null` and `Bool(false)` are falsy.
 pub fn is_truthy(v: &Value) -> bool {
-    match v {
-        Value::Null       => false,
-        Value::Bool(false) => false,
-        _                  => true,
-    }
+    !matches!(v, Value::Null | Value::Bool(false))
 }
 
 // ── Interp ────────────────────────────────────────────────────────────────────
@@ -539,18 +535,16 @@ impl Interp {
         }
         // Method on the struct type
         let methods = inst.ty.methods.borrow();
-        if let Some((recv_var, method_val)) = methods.get(member) {
-            if let Value::Function(fn_rc) = method_val {
-                // Bind receiver: enclose the method's captured env, set recv_var = instance
-                let bound_env = env::enclosed(&fn_rc.env);
-                env::set(&bound_env, recv_var, inst_val.clone());
-                let bound_fn = Value::Function(Rc::new(FuncObj {
-                    params: fn_rc.params.clone(),
-                    body: Rc::clone(&fn_rc.body),
-                    env: bound_env,
-                }));
-                return Ok(bound_fn);
-            }
+        if let Some((recv_var, Value::Function(fn_rc))) = methods.get(member) {
+            // Bind receiver: enclose the method's captured env, set recv_var = instance
+            let bound_env = env::enclosed(&fn_rc.env);
+            env::set(&bound_env, recv_var, inst_val.clone());
+            let bound_fn = Value::Function(Rc::new(FuncObj {
+                params: fn_rc.params.clone(),
+                body: Rc::clone(&fn_rc.body),
+                env: bound_env,
+            }));
+            return Ok(bound_fn);
         }
         Err(Signal::Error(format!(
             "struct {} has no field or method {}",
