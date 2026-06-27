@@ -65,6 +65,14 @@ impl Interp {
         self.eval_stmt(stmt, env)
     }
 
+    /// Public wrapper around `eval_block`, used by `generator::UserGen` so the
+    /// coroutine closure (which only has a `*mut Interp` raw pointer, not a
+    /// Rust reference to `self`) can call back into the interpreter to run the
+    /// generator body.
+    pub fn eval_block_pub(&mut self, block: &Block, env: &Env) -> EvalResult {
+        self.eval_block(block, env)
+    }
+
     /// Evaluate a full program. Unwraps a top-level `Return` signal.
     pub fn eval_program(&mut self, program: &Program) -> EvalResult {
         let mut result = Value::Null;
@@ -668,10 +676,35 @@ impl Interp {
                 }
             }
 
-            // Yield: not supported in Rust interpreter
-            Expr::Yield { .. } => Err(Signal::Error(
-                "generators not yet supported in the Rust interpreter".into(),
-            )),
+            // Yield: suspend the active coroutine with the evaluated value.
+            //
+            // If there is no active generator coroutine on the thread-local
+            // yielder stack, this is a `yield` at the top level — error.
+            Expr::Yield { value, .. } => {
+                let val = self.eval_expr(value, env)?;
+                match crate::generator::current_yielder() {
+                    None => Err(Signal::Error(
+                        "yield outside of a generator function".into(),
+                    )),
+                    Some(yielder_ptr) => {
+                        // SAFETY: yielder_ptr was pushed onto the thread-local stack
+                        // by the currently-running UserGen coroutine closure.  The
+                        // Yielder lives on the coroutine's own stack and remains
+                        // valid for the entire duration of the coroutine's execution
+                        // (from push_yielder to pop_yielder, both in the coroutine
+                        // closure).  This code is running INSIDE the coroutine (the
+                        // driver is suspended inside co.resume(…)), so the pointer is
+                        // currently valid.  Cooperative same-thread scheduling ensures
+                        // that the driver cannot be running concurrently.
+                        // suspend() returns the *mut Interp passed by the NEXT resume.
+                        // We ignore the return value because the thread-local yielder
+                        // stack entry is already set for any future Yield expressions
+                        // in the same coroutine invocation.
+                        let _next_interp = unsafe { (*yielder_ptr).suspend(val) };
+                        Ok(Value::Null)
+                    }
+                }
+            }
         }
     }
 
@@ -687,6 +720,17 @@ impl Interp {
                 for (i, param) in func_rc.params.iter().enumerate() {
                     let arg = args.get(i).cloned().unwrap_or(Value::Null);
                     env::set(&call_env, param, arg);
+                }
+                // If the body contains a `yield`, this is a generator function:
+                // return a Generator factory (body not evaluated yet).
+                // Port of PHP `FunctionApplier::makeGenerator` /
+                // `Evaluator::containsYield` check.
+                if crate::generator::contains_yield(&func_rc.body) {
+                    let factory = crate::generator::GenFactory::UserFn {
+                        body: Rc::clone(&func_rc.body),
+                        env: call_env,
+                    };
+                    return Ok(Value::Generator(Rc::new(factory)));
                 }
                 // Eval body; unwrap Return signal as the return value
                 match self.eval_block(&func_rc.body, &call_env) {

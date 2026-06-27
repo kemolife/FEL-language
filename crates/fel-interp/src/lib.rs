@@ -1055,6 +1055,68 @@ mod tests {
         assert_eq!(run_capture("display(take([10,20,30,40], 2));"), "[10, 20]\n");
     }
 
+    // ── Task 3: user generator tests (G-Task 3) ──────────────────────────────
+
+    #[test]
+    fn user_generator_finite() {
+        // squares(n): yields i*i for i in 1..=n
+        let src = "let squares = fn(n) { let i = 1; while (i <= n) { yield i * i; i = i + 1; } }; display(to_array(squares(4)));";
+        assert_eq!(run_capture(src), "[1, 4, 9, 16]\n");
+    }
+
+    #[test]
+    fn user_generator_infinite_take() {
+        let src = "let naturals = fn() { let i = 0; while (true) { yield i; i = i + 1; } }; display(to_array(take(naturals(), 5)));";
+        assert_eq!(run_capture(src), "[0, 1, 2, 3, 4]\n");
+    }
+
+    #[test]
+    fn contains_yield_detection() {
+        use generator::contains_yield;
+
+        // Parse "fn() { yield 1; }" and extract the function body.
+        // contains_yield on the body should be true.
+        let (prog, errs) = fel_parser::parse("fn() { yield 1; }");
+        assert!(errs.is_empty(), "parse errors: {:?}", errs);
+        let func_body = match &prog.stmts[0] {
+            fel_ast::Stmt::Expr { expr, .. } => match expr {
+                fel_ast::Expr::Func { body, .. } => body,
+                _ => panic!("expected Func expr"),
+            },
+            _ => panic!("expected Expr stmt"),
+        };
+        assert!(
+            contains_yield(func_body),
+            "direct yield inside function body should be detected"
+        );
+
+        // A function whose body contains a nested fn that yields:
+        // "fn() { fn() { yield 1; } }" — outer body should NOT detect yield
+        let (prog2, errs2) = fel_parser::parse("fn() { fn() { yield 1; }; }");
+        assert!(errs2.is_empty(), "parse errors: {:?}", errs2);
+        let outer_body = match &prog2.stmts[0] {
+            fel_ast::Stmt::Expr { expr, .. } => match expr {
+                fel_ast::Expr::Func { body, .. } => body,
+                _ => panic!("expected Func expr"),
+            },
+            _ => panic!("expected Expr stmt"),
+        };
+        assert!(
+            !contains_yield(outer_body),
+            "yield inside nested Func should NOT be detected at outer level"
+        );
+
+        // Empty block — no yield
+        let empty_block = fel_ast::Block { stmts: vec![] };
+        assert!(!contains_yield(&empty_block), "empty block should not contain yield");
+    }
+
+    #[test]
+    fn yield_outside_generator_errors() {
+        let r = eval_str("yield 5");
+        assert!(r.unwrap_err().contains("yield outside of a generator"));
+    }
+
     // ── Task 9: integer overflow panic-safety tests ───────────────────────────
 
     /// i64::MAX + 1 must not panic — it should promote to Float.

@@ -264,17 +264,11 @@ fn golden_11_generators() {
 }
 
 #[test]
-fn golden_15_generators_errors_errors_with_not_supported() {
-    let result = run_example("15_generators_errors");
-    match result {
-        Err(msg) => assert!(
-            msg.contains("generators not yet supported"),
-            "expected 'generators not yet supported' in error, got: {}",
-            msg
-        ),
-        Ok(out) => panic!(
-            "15_generators_errors should have errored with 'generators not yet supported', but succeeded with output:\n{}",
-            out
-        ),
-    }
+fn golden_15_generators_errors() {
+    let got = run_example("15_generators_errors").expect("15_generators_errors should not error");
+    assert_eq!(
+        got,
+        "[0, 1, 2, 3, 4]\n[1, 4, 9, 16]\n5\ndivision by zero\n",
+        "15_generators_errors golden output mismatch"
+    );
 }
