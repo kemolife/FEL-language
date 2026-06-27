@@ -25,10 +25,14 @@ language features are explicitly out of scope for this milestone.
   `LLVM_SYS_191_PREFIX`. If the resolved `inkwell` version does not expose an
   llvm19 feature, fall back to `brew install llvm@18` + inkwell `llvm18-0` +
   `LLVM_SYS_181_PREFIX`. (LLVM 21 is installed but too new for inkwell.)
-- **Runtime:** REUSE the existing C runtime `fel_runtime.c` / `fel_runtime.h`
-  verbatim. Relocate it to `crates/fel-compiler/runtime/`. The compiler emits
-  LLVM IR that `call`s the runtime's extern C functions; `clang` compiles the
-  `.c` and links it into the final binary. No runtime rewrite.
+- **Runtime:** REWRITE the C runtime in Rust as a new `fel-runtime` crate
+  (faithful port of `fel_runtime.c`/`.h`). All ABI-facing functions are
+  `#[no_mangle] pub extern "C"` and all shared structs are `#[repr(C)]`, so the
+  inkwell-emitted IR calls the exact same symbols (`fel_binop`, `fel_display`,
+  `fel_val_int`, GC fns, …) it would for the C version. The crate is built as a
+  `staticlib` and linked into the final binary. No C source remains in the repo.
+  A system linker (`cc`/clang from Xcode) joins the object + staticlib — that is
+  the platform linker, not a C compile step.
 - **Subset:** exactly what `CodeGen.php` supports (see Scope).
 - **Driver:** add a minimal `fel-cli` crate with a `compile` subcommand.
 - **Verification:** golden test — native binary stdout must byte-match
@@ -60,18 +64,23 @@ generators, `match`, `try`/`catch`, index/member expressions, `for-in`.
 
 ```
 crates/
+├── fel-runtime/                # Rust port of fel_runtime.c (no C left)
+│   ├── Cargo.toml              # [lib] crate-type = ["staticlib", "rlib"]
+│   └── src/
+│       ├── lib.rs              # #[repr(C)] FelVal/FelStr/FelArr; re-exports
+│       ├── value.rs            # fel_val_int/float/bool/null, fel_str_new, fel_arr_new/push
+│       ├── ops.rs              # fel_binop, fel_unop, fel_is_truthy
+│       ├── display.rs          # fel_display
+│       └── gc.rs               # fel_gc_init/shutdown/collect, alloc/free, push_root/pop_roots
 ├── fel-compiler/
-│   ├── Cargo.toml              # depends fel-ast, fel-parser; build-dep cc? no — clang invoked at runtime
-│   ├── build.rs                # locate llvm-config (env override), surface a clear error if absent
-│   ├── runtime/
-│   │   ├── fel_runtime.c       # relocated, verbatim
-│   │   └── fel_runtime.h
+│   ├── Cargo.toml              # depends fel-ast, fel-parser, fel-runtime (for the built staticlib path)
+│   ├── build.rs                # locate llvm-config (env override); surface a clear error if absent
 │   └── src/
 │       ├── lib.rs              # pub: compile_source / compile_to_object / link_executable
 │       ├── codegen.rs          # AST -> inkwell IR (port of CodeGen.php)
 │       ├── symbols.rs          # scope stack of variable slots (port of SymbolTable.php)
-│       ├── runtime_decls.rs    # declare the extern C runtime fns in the module
-│       └── link.rs             # emit object via TargetMachine; invoke clang to link runtime
+│       ├── runtime_decls.rs    # declare the extern runtime fns in the module
+│       └── link.rs             # emit object via TargetMachine; link object + fel-runtime staticlib via cc
 └── fel-cli/
     ├── Cargo.toml              # depends fel-compiler (+ fel-parser for errors)
     └── src/main.rs             # clap: `fel compile <file> [--emit-llvm] [-o out]`
@@ -88,9 +97,16 @@ crates/
   `resolve(name)`. Direct port of `SymbolTable.php`.
 - **runtime_decls.rs** — declare every runtime function used (signatures match
   `fel_runtime.h`) so the builder can `call` them.
+- **fel-runtime** — faithful Rust port of `fel_runtime.c`. `#[repr(C)]` structs
+  `FelVal`/`FelStr`/`FelArr` matching the C layout (tag + payload, etc.); every
+  ABI function `#[no_mangle] pub extern "C"`. Built `crate-type = ["staticlib",
+  "rlib"]` — the `rlib` lets Rust unit-test the runtime directly; the
+  `staticlib` is what gets linked into compiled FEL binaries. GC uses `unsafe`
+  raw-pointer code, contained in `gc.rs`.
 - **link.rs** — configure a `TargetMachine` for the host triple, write the
-  module to an object file, then shell out to `clang` to compile
-  `runtime/fel_runtime.c` and link it with the object into an executable.
+  module to an object file, then invoke the system linker (`cc`) to link the
+  object with the prebuilt `fel-runtime` staticlib into an executable. No C
+  compilation step.
 - **fel-cli** — parse args; on `compile`, read file, `fel_parser::parse`, bail
   on parse errors, run codegen, then (unless `--emit-llvm`) link to a binary
   named after the source (or `-o`).
@@ -103,8 +119,8 @@ file.fel
   → Codegen::compile(Program) → inkwell Module        [bail if unsupported node]
   → (--emit-llvm? print module.to_string() and stop)
   → TargetMachine::write_to_file(obj)
-  → clang obj runtime/fel_runtime.c -o <bin>
-  → <bin> runs natively, no PHP/Rust needed
+  → cc obj libfel_runtime.a -o <bin>          [link prebuilt Rust runtime staticlib]
+  → <bin> runs natively, no PHP needed
 ```
 
 ## Error Handling
@@ -115,34 +131,39 @@ file.fel
   out-of-scope set is "not supported in native backend yet: <node>".
 - Missing LLVM: `build.rs` (or first inkwell use) fails with a message telling
   the user to install/point at llvm@19 (or @18) and set `LLVM_SYS_191_PREFIX`.
-- Missing clang at link time: `link.rs` returns a clear error; `--emit-llvm`
-  still works without clang.
+- Missing linker (`cc`) at link time: `link.rs` returns a clear error;
+  `--emit-llvm` still works without a linker.
 
 ## Testing
 
 Note: the `fel-compiler` crate links LLVM via inkwell, so it cannot build at
-all without LLVM present. "Gated" below therefore means gated on **clang** (for
-native linking) and on the golden output — not on LLVM, which is a build
-prerequisite for the whole crate. CI that lacks LLVM skips this crate entirely.
+all without LLVM present. "Gated" below therefore means gated on a **linker**
+(`cc`, for native linking) and on the golden output — not on LLVM, which is a
+build prerequisite for the whole crate. CI that lacks LLVM skips this crate
+entirely.
 
-- **IR unit tests** (need LLVM to build the crate, but not clang or PHP):
+- **fel-runtime unit tests** (pure Rust, no LLVM): test the runtime via its
+  `rlib` — `fel_binop` arithmetic/comparison/string-concat, `fel_is_truthy`,
+  array push, and a GC mark-sweep round (alloc, root, collect, verify
+  survival/reclaim). These port the runtime's behavior contract.
+- **IR unit tests** (need LLVM to build the crate, but not a linker or PHP):
   compile small snippets and assert the emitted IR contains the expected
   runtime calls — e.g.
   `1 + 2` emits a `fel_binop` call; `let x = 1;` emits an `alloca` + `store` +
   `fel_gc_push_root`; a `while` emits a loop with `fel_is_truthy`.
-- **Golden native test** (gated): if `llvm-config` and `clang` are present,
-  compile `examples/compile_demo.fel` to a binary, run it, and assert stdout
-  byte-matches the output of `php bin/fel examples/compile_demo.fel` (captured
-  as a committed golden string to avoid requiring PHP in CI). Skipped with a
-  logged message when the toolchain is absent.
+- **Golden native test** (gated): if `llvm-config` and a linker (`cc`) are
+  present, compile `examples/compile_demo.fel` to a binary, run it, and assert
+  stdout byte-matches the output of `php bin/fel examples/compile_demo.fel`
+  (captured as a committed golden string to avoid requiring PHP in CI). Skipped
+  with a logged message when the toolchain is absent.
 - **CLI smoke test**: `fel compile --emit-llvm examples/compile_demo.fel`
   prints a module containing `define {{.*}} @main` and `@fel_main`.
 
 ## Out of Scope
 
 - All language features listed under "Out of scope" above.
-- Optimization passes beyond LLVM default `-O0`/`-O2` at link (may pass `-O2`
-  to clang; no custom pass pipeline).
+- Optimization passes beyond LLVM defaults (may set the `TargetMachine`
+  optimization level; no custom pass pipeline).
 - Cross-compilation (host target only).
 - Removing the PHP backend (later removal plan).
 
@@ -150,6 +171,7 @@ prerequisite for the whole crate. CI that lacks LLVM skips this crate entirely.
 
 - `fel compile examples/compile_demo.fel` produces a native binary whose output
   matches the PHP interpreter's output for that program.
-- IR unit tests pass without a full LLVM install where possible (inkwell still
-  needs LLVM libs to build; tests requiring clang are gated).
+- `fel-runtime` Rust unit tests pass with no LLVM at all.
+- IR unit tests pass once inkwell can build (LLVM libs present); the golden
+  native test is gated on a linker (`cc`) and skipped otherwise.
 - Existing Phase 1 crates and tests remain green.
