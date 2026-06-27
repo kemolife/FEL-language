@@ -1,6 +1,7 @@
 pub mod builtins;
 pub mod date;
 pub mod display;
+pub mod http;
 pub mod env;
 pub mod eval;
 pub mod generator;
@@ -1277,5 +1278,20 @@ mod tests {
         // date_format is a registered builtin
         assert_eq!(run_capture("display(date_format(1735689600, \"Y-m-d\"));"), "2025-01-01\n");
         assert_eq!(run_capture("display(date_add(1000, 1));"), "1001\n");
+    }
+
+    // ── Task A2: http builtin tests ───────────────────────────────────────────
+
+    #[test]
+    fn http_get_invalid_url_returns_empty() {
+        // an unroutable/invalid URL must NOT panic; returns "" on error (PHP parity)
+        assert_eq!(http::get("http://127.0.0.1:1/nope"), "");
+    }
+
+    #[test]
+    #[ignore] // network; run with `cargo test -- --ignored`
+    fn http_get_live_smoke() {
+        let body = http::get("https://jsonplaceholder.typicode.com/todos/1");
+        assert!(body.contains("userId"));
     }
 }

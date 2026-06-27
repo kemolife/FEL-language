@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use crate::date;
 use crate::generator::GenFactory;
+use crate::http;
 use crate::signal::{EvalResult, Signal};
 use crate::value::{BuiltinObj, Value};
 
@@ -84,6 +85,9 @@ pub fn lookup(name: &str) -> Option<Value> {
         "date_parse" => Some(builtin!("date_parse", builtin_date_parse)),
         "date_diff" => Some(builtin!("date_diff", builtin_date_diff)),
         "date_add" => Some(builtin!("date_add", builtin_date_add)),
+        // ── http builtins ─────────────────────────────────────────────────────
+        "http_get" => Some(builtin!("http_get", builtin_http_get)),
+        "http_post" => Some(builtin!("http_post", builtin_http_post)),
         _ => None,
     }
 }
@@ -1169,4 +1173,32 @@ fn builtin_date_add(args: Vec<Value>) -> EvalResult {
         _ => return err("date_add: arg 2 must be INTEGER (seconds)"),
     };
     Ok(Value::Int(date::add(ts, secs)))
+}
+
+// ── http builtins ─────────────────────────────────────────────────────────────
+
+fn builtin_http_get(args: Vec<Value>) -> EvalResult {
+    if args.len() != 1 {
+        return err(format!("http_get: want 1 arg, got {}", args.len()));
+    }
+    let url = match &args[0] {
+        Value::Str(s) => s.to_string(),
+        _ => return err("http_get: arg 1 must be STRING (url)"),
+    };
+    Ok(Value::Str(http::get(&url).into()))
+}
+
+fn builtin_http_post(args: Vec<Value>) -> EvalResult {
+    if args.len() != 2 {
+        return err(format!("http_post: want 2 args, got {}", args.len()));
+    }
+    let url = match &args[0] {
+        Value::Str(s) => s.to_string(),
+        _ => return err("http_post: arg 1 must be STRING (url)"),
+    };
+    let body = match &args[1] {
+        Value::Str(s) => s.to_string(),
+        _ => return err("http_post: arg 2 must be STRING (body)"),
+    };
+    Ok(Value::Str(http::post(&url, &body).into()))
 }

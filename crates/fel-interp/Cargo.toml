@@ -9,3 +9,4 @@ fel-ast = { path = "../fel-ast" }
 fel-parser = { path = "../fel-parser" }
 indexmap = "2"
 serde_json = { version = "1", features = ["preserve_order"] }
+ureq = "2"
