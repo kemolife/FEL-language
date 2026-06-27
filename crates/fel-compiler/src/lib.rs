@@ -1,9 +1,40 @@
+mod codegen;
+mod error;
+mod runtime_decls;
+mod symbols;
+
+pub use error::CompileError;
+
+use fel_parser::parse;
+use std::path::Path;
+
+pub fn compile_source(src: &str, module_name: &str) -> Result<String, CompileError> {
+    let (program, errors) = parse(src);
+    if let Some(e) = errors.first() {
+        return Err(CompileError::new(format!("parse error: {}", e.message), e.line));
+    }
+    let context = inkwell::context::Context::create();
+    let mut cg = codegen::Codegen::new(&context, module_name);
+    cg.compile(&program)?;
+    Ok(cg.module_ir())
+}
+
+pub fn compile_to_object(src: &str, obj: &Path) -> Result<(), CompileError> {
+    let (program, errors) = parse(src);
+    if let Some(e) = errors.first() {
+        return Err(CompileError::new(format!("parse error: {}", e.message), e.line));
+    }
+    let context = inkwell::context::Context::create();
+    let mut cg = codegen::Codegen::new(&context, "fel_module");
+    cg.compile(&program)?;
+    write_object(cg.module(), obj).map_err(|e| CompileError::new(e, 0))
+}
+
 use inkwell::context::Context;
 use inkwell::targets::{
     CodeModel, FileType, InitializationConfig, RelocMode, Target, TargetMachine,
 };
 use inkwell::OptimizationLevel;
-use std::path::Path;
 
 /// Build a trivial module: `main` calls fel_gc_init, fel_display(fel_val_int(42)),
 /// fel_gc_shutdown, returns 0. Used only by the spike test.
