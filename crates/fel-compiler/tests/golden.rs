@@ -13,7 +13,10 @@ fn find_runtime() -> Option<PathBuf> {
     for _ in 0..5 {
         if let Some(p) = dir.parent() {
             dir = p;
-            for cand in [dir.join("libfel_runtime.a"), dir.join("deps").join("libfel_runtime.a")] {
+            for cand in [
+                dir.join("libfel_runtime.a"),
+                dir.join("deps").join("libfel_runtime.a"),
+            ] {
                 if cand.exists() {
                     return Some(cand);
                 }
@@ -48,7 +51,9 @@ fn compile_demo_matches_php_golden() {
         }
     };
 
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..");
     let src = std::fs::read_to_string(root.join("examples/compile_demo.fel")).unwrap();
 
     let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));

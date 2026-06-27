@@ -6,7 +6,9 @@ pub struct SymbolTable<'ctx> {
 
 impl<'ctx> SymbolTable<'ctx> {
     pub fn new() -> Self {
-        SymbolTable { scopes: vec![Vec::new()] }
+        SymbolTable {
+            scopes: vec![Vec::new()],
+        }
     }
     pub fn push(&mut self) {
         self.scopes.push(Vec::new());

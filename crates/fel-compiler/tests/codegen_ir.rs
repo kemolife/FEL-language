@@ -9,7 +9,10 @@ fn emits_main_and_fel_main_and_gc() {
     let ir = ir("display(1);");
     assert!(ir.contains("define i32 @main()"), "missing main:\n{ir}");
     assert!(ir.contains("@fel_main"), "missing fel_main:\n{ir}");
-    assert!(ir.contains("call") && ir.contains("fel_gc_init"), "missing gc init:\n{ir}");
+    assert!(
+        ir.contains("call") && ir.contains("fel_gc_init"),
+        "missing gc init:\n{ir}"
+    );
     assert!(ir.contains("fel_gc_shutdown"), "missing gc shutdown:\n{ir}");
 }
 
@@ -30,7 +33,12 @@ fn float_and_bool_and_string_literals() {
 #[test]
 fn unsupported_node_errors() {
     let err = compile_source("{\"k\": 1}", "test").unwrap_err();
-    assert!(err.message.starts_with("not supported in native backend yet"), "{}", err.message);
+    assert!(
+        err.message
+            .starts_with("not supported in native backend yet"),
+        "{}",
+        err.message
+    );
 }
 
 #[test]
@@ -71,15 +79,24 @@ fn if_else_emits_branches_and_truthy() {
     let ir = ir("if (1 == 1) { display(1); } else { display(0); }");
     assert!(ir.contains("fel_is_truthy"), "no truthy:\n{ir}");
     assert!(ir.contains("br i1"), "no conditional branch:\n{ir}");
-    assert!(ir.contains("if_then") || ir.contains("then"), "no then block:\n{ir}");
+    assert!(
+        ir.contains("if_then") || ir.contains("then"),
+        "no then block:\n{ir}"
+    );
 }
 
 #[test]
 fn while_emits_loop() {
     let ir = ir("let i = 0; while (i < 3) { i = i + 1; }");
     assert!(ir.contains("fel_is_truthy"), "no truthy in loop:\n{ir}");
-    assert!(ir.contains("while_cond") || ir.contains("cond"), "no cond block:\n{ir}");
-    assert!(ir.contains("while_body") || ir.contains("body"), "no body block:\n{ir}");
+    assert!(
+        ir.contains("while_cond") || ir.contains("cond"),
+        "no cond block:\n{ir}"
+    );
+    assert!(
+        ir.contains("while_body") || ir.contains("body"),
+        "no body block:\n{ir}"
+    );
 }
 
 #[test]
@@ -99,16 +116,26 @@ fn array_literal_emits_new_and_push() {
 #[test]
 fn user_function_defined_and_called() {
     let ir = ir("let add = fn(a, b) { a + b }; display(add(2, 3));");
-    assert!(ir.contains("define") && ir.contains("@fel_fn_add"), "no fel_fn_add:\n{ir}");
-    assert!(ir.contains("call") && ir.contains("@fel_fn_add"), "add not called:\n{ir}");
+    assert!(
+        ir.contains("define") && ir.contains("@fel_fn_add"),
+        "no fel_fn_add:\n{ir}"
+    );
+    assert!(
+        ir.contains("call") && ir.contains("@fel_fn_add"),
+        "add not called:\n{ir}"
+    );
 }
 
 #[test]
 fn recursive_function_compiles() {
-    let src = "let fib = fn(n) { if (n < 2) { n } else { fib(n - 1) + fib(n - 2) } }; display(fib(10));";
+    let src =
+        "let fib = fn(n) { if (n < 2) { n } else { fib(n - 1) + fib(n - 2) } }; display(fib(10));";
     let ir = ir(src);
     assert!(ir.contains("@fel_fn_fib"), "no fib fn:\n{ir}");
     // recursion: fib body calls fib
     let calls = ir.matches("@fel_fn_fib").count();
-    assert!(calls >= 3, "expected fib def + recursive calls, got {calls}:\n{ir}");
+    assert!(
+        calls >= 3,
+        "expected fib def + recursive calls, got {calls}:\n{ir}"
+    );
 }

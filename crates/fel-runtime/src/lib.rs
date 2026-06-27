@@ -82,7 +82,9 @@ unsafe fn free_payload(v: *mut FelVal) {
                 if !sref.data.is_null() {
                     // data was allocated via into_boxed_slice(), so capacity == len+1 exactly.
                     let len = (sref.len as usize) + 1;
-                    drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(sref.data, len)));
+                    drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+                        sref.data, len,
+                    )));
                 }
                 drop(Box::from_raw(s));
             }
@@ -151,9 +153,12 @@ pub unsafe extern "C" fn fel_str_new(data: *const u8, len: i64) -> *mut FelVal {
         buf.extend_from_slice(std::slice::from_raw_parts(data, n));
     }
     buf.push(0); // NUL terminator
-    // Shrink to an exact allocation so capacity == len+1; freed via Box<[u8]> in free_payload.
+                 // Shrink to an exact allocation so capacity == len+1; freed via Box<[u8]> in free_payload.
     let data_ptr = Box::into_raw(buf.into_boxed_slice()) as *mut u8;
-    let s = Box::into_raw(Box::new(FelStr { len, data: data_ptr }));
+    let s = Box::into_raw(Box::new(FelStr {
+        len,
+        data: data_ptr,
+    }));
     let val = gc_new_val();
     (*val).tag = TAG_STRING;
     (*val).payload = s as i64;
@@ -230,8 +235,20 @@ pub unsafe extern "C" fn fel_binop(op: i8, left: *mut FelVal, right: *mut FelVal
             1 => fel_val_int(l + r),
             2 => fel_val_int(l - r),
             3 => fel_val_int(l * r),
-            4 => if r != 0 { fel_val_int(l / r) } else { fel_val_null() },
-            5 => if r != 0 { fel_val_int(l % r) } else { fel_val_null() },
+            4 => {
+                if r != 0 {
+                    fel_val_int(l / r)
+                } else {
+                    fel_val_null()
+                }
+            }
+            5 => {
+                if r != 0 {
+                    fel_val_int(l % r)
+                } else {
+                    fel_val_null()
+                }
+            }
             6 => fel_val_bool((l == r) as i8),
             7 => fel_val_bool((l != r) as i8),
             8 => fel_val_bool((l < r) as i8),
@@ -470,7 +487,7 @@ mod tests {
             assert_eq!(bytes, b"foobar");
             let same = fel_str_new(b"foo".as_ptr(), 3);
             assert!(as_bool(fel_binop(6, a, same))); // ==
-            assert!(as_bool(fel_binop(7, a, b)));    // !=
+            assert!(as_bool(fel_binop(7, a, b))); // !=
             fel_gc_shutdown();
         }
     }

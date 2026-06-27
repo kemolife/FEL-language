@@ -8,7 +8,10 @@ pub struct CompileError {
 
 impl CompileError {
     pub fn new(message: impl Into<String>, line: u32) -> Self {
-        CompileError { message: message.into(), line }
+        CompileError {
+            message: message.into(),
+            line,
+        }
     }
     pub fn unsupported(kind: &str, line: u32) -> Self {
         CompileError::new(format!("not supported in native backend yet: {kind}"), line)

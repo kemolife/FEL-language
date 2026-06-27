@@ -24,7 +24,11 @@ enum Cmd {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.cmd {
-        Cmd::Compile { file, out, emit_llvm } => run_compile(file, out, emit_llvm),
+        Cmd::Compile {
+            file,
+            out,
+            emit_llvm,
+        } => run_compile(file, out, emit_llvm),
     }
 }
 

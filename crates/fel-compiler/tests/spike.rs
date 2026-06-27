@@ -47,7 +47,10 @@ fn find_runtime_staticlib() -> Option<PathBuf> {
     let mut dir = tmp.as_path();
     for _ in 0..4 {
         // Check the current dir directly and in deps/.
-        for cand in [dir.join("libfel_runtime.a"), dir.join("deps").join("libfel_runtime.a")] {
+        for cand in [
+            dir.join("libfel_runtime.a"),
+            dir.join("deps").join("libfel_runtime.a"),
+        ] {
             if cand.exists() {
                 return Some(cand);
             }
