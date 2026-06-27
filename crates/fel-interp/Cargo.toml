@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+corosensei = "0.3.4"
 fel-ast = { path = "../fel-ast" }
 fel-parser = { path = "../fel-parser" }
 indexmap = "2"
