@@ -1,0 +1,11 @@
+[package]
+name = "fel-lsp"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+fel-ast = { path = "../fel-ast" }
+fel-parser = { path = "../fel-parser" }
+fel-token = { path = "../fel-token" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

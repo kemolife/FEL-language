@@ -1,0 +1,267 @@
+==================
+let binding
+==================
+
+let x = 1;
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (integer)))
+
+==================
+function literal
+==================
+
+let f = fn(a, b) { a + b };
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (function_literal
+      (parameters
+        (parameter (identifier))
+        (parameter (identifier)))
+      (block
+        (expression_statement
+          (binary_expression
+            (identifier)
+            (identifier)))))))
+
+==================
+struct definition
+==================
+
+struct Point { x, y }
+
+---
+
+(source_file
+  (struct_definition
+    name: (identifier)
+    (struct_field (identifier))
+    (struct_field (identifier))))
+
+==================
+if else
+==================
+
+if (x) { 1 } else { 2 }
+
+---
+
+(source_file
+  (expression_statement
+    (if_expression
+      (identifier)
+      (block (expression_statement (integer)))
+      (block (expression_statement (integer))))))
+
+==================
+for in
+==================
+
+for (i in xs) { display(i) }
+
+---
+
+(source_file
+  (expression_statement
+    (for_in_expression
+      var: (identifier)
+      (identifier)
+      (block
+        (expression_statement
+          (call_expression
+            function: (identifier)
+            (identifier)))))))
+
+==================
+match
+==================
+
+match (x) { 1 => "a", _ => "b" }
+
+---
+
+(source_file
+  (expression_statement
+    (match_expression
+      (grouped_expression (identifier))
+      (match_arm (integer) (string))
+      (match_arm (identifier) (string)))))
+
+==================
+struct literal
+==================
+
+let p = Point{x: 1, y: 2};
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (struct_literal
+      type: (identifier)
+      (pair (identifier) (integer))
+      (pair (identifier) (integer)))))
+
+==================
+try catch
+==================
+
+try { f() } catch (e) { 0 }
+
+---
+
+(source_file
+  (expression_statement
+    (try_expression
+      (block (expression_statement (call_expression function: (identifier))))
+      (identifier)
+      (block (expression_statement (integer))))))
+
+==================
+method definition
+==================
+
+fn (p Point) dist() { p.x }
+
+---
+
+(source_file
+  (method_definition
+    receiver: (identifier)
+    receiver_type: (identifier)
+    name: (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (member_expression
+          (identifier)
+          (identifier))))))
+
+==================
+typed parameters and return type
+==================
+
+let f = fn(a: Int, b: String) : Bool { true };
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (function_literal
+      (parameters
+        (parameter
+          (identifier)
+          (type_annotation (type (identifier))))
+        (parameter
+          (identifier)
+          (type_annotation (type (identifier)))))
+      return_type: (type_annotation (type (identifier)))
+      (block
+        (expression_statement
+          (boolean))))))
+
+==================
+let with type annotation
+==================
+
+let x: Int = 1;
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    type: (type_annotation (type (identifier)))
+    value: (integer)))
+
+==================
+struct with typed fields
+==================
+
+struct Point { x: Int, y: Int }
+
+---
+
+(source_file
+  (struct_definition
+    name: (identifier)
+    (struct_field
+      (identifier)
+      (type_annotation (type (identifier))))
+    (struct_field
+      (identifier)
+      (type_annotation (type (identifier))))))
+
+==================
+method with return type
+==================
+
+fn (p Point) area() : Int { 0 }
+
+---
+
+(source_file
+  (method_definition
+    receiver: (identifier)
+    receiver_type: (identifier)
+    name: (identifier)
+    (parameters)
+    return_type: (type_annotation (type (identifier)))
+    (block
+      (expression_statement
+        (integer)))))
+
+==================
+array type annotation
+==================
+
+let xs: []Int = [];
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    type: (type_annotation (type (identifier)))
+    value: (array)))
+
+==================
+interface definition
+==================
+
+interface Animal { speak, move }
+
+---
+
+(source_file
+  (interface_definition
+    name: (identifier)
+    (interface_field (identifier))
+    (interface_field (identifier))))
+
+==================
+generator yield
+==================
+
+let gen = fn() { yield 1; yield 2 };
+
+---
+
+(source_file
+  (let_statement
+    name: (identifier)
+    value: (function_literal
+      (parameters)
+      (block
+        (expression_statement (yield_expression (integer)))
+        (expression_statement (yield_expression (integer)))))))

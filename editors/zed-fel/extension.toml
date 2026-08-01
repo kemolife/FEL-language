@@ -1,0 +1,14 @@
+id = "fel"
+name = "FEL"
+version = "0.1.0"
+schema_version = 1
+authors = ["FEL"]
+description = "FEL language support: highlighting, outline, and a full language server (diagnostics, hover, completion, go-to-definition)."
+
+[grammars.fel]
+repository = "file:///Users/vitaliiantoniuk/Documents/projects/os-interpreter-compiler/fel-language/tree-sitter-fel"
+commit = "186808a4977f888020ccf7b4f24de9877a4cd40f"
+
+[language_servers.fel-lsp]
+name = "FEL Language Server"
+languages = ["FEL"]

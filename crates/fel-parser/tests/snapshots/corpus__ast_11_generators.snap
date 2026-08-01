@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+display(lazy_range(0, 5):)for (n in lazy_range(0, 5)) display(n)let r = lazy_range(0, 3);display(first pass:)for (x in r) display(x)display(second pass (same generator):)for (x in r) display(x)display(first 10 counting from 1:)display(take(count_from(1), 10))display(first 5 even numbers:)display(take(count_from(0, 2), 5))display(take 3 of an array:)display(take([10, 20, 30, 40, 50], 3))display(lazy_range materialized:)display(to_array(lazy_range(100, 105)))

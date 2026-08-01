@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [master, rust-rewrite]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust toolchain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # fel-compiler links against LLVM 19 through inkwell's `llvm19-1`
+      # feature; llvm-sys locates it via LLVM_SYS_191_PREFIX. Ubuntu 24.04 only
+      # ships up to llvm-18, so pull 19 from apt.llvm.org.
+      - name: Install LLVM 19
+        run: |
+          wget -qO llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 19
+          sudo apt-get install -y llvm-19-dev libpolly-19-dev libzstd-dev
+          echo "LLVM_SYS_191_PREFIX=/usr/lib/llvm-19" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      # Scoped to the workspace rather than a global RUSTFLAGS, so a warning in
+      # a dependency cannot fail our build.
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      # The compiler golden test links a compiled example against
+      # libfel_runtime.a and skips itself if that archive is missing, so build
+      # it first or the test silently passes without compiling anything.
+      - name: Build fel-runtime
+        run: cargo build -p fel-runtime
+
+      - name: Test
+        run: cargo test --workspace
+
+  zed-extension:
+    name: Zed extension (wasm)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/zed-fel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editors/zed-fel
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Build to wasm
+        run: cargo check --target wasm32-wasip1
+
+  grammar:
+    name: tree-sitter grammar
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tree-sitter-fel
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: tree-sitter-fel/package-lock.json
+
+      - name: Install tree-sitter CLI
+        run: npm install
+
+      - name: Generate parser
+        run: npx tree-sitter generate
+
+      - name: Run corpus tests
+        run: npx tree-sitter test

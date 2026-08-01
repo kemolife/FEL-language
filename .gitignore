@@ -1,13 +1,6 @@
-# Dependencies
-/vendor/
-
-# Composer
-composer.phar
-
-# PHPUnit
-/.phpunit.result.cache
-/.phpunit.cache/
-.phpunit.result.cache
+# Rust build artifacts
+/target
+**/target/
 
 # Compiled artifacts
 /compile_demo

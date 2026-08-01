@@ -1,75 +1,194 @@
-# FEL-language
+# FEL Language
 
-**FEL** (Flexible Executed Language) — a tree-walking interpreter with an LLVM IR compiler backend. Written in PHP 8.1+.
+**FEL** (Flexible Evaluated Language) — a small, dynamically-typed scripting language implemented entirely in Rust. It features Go-style structs/methods/interfaces, closures, generators, match expressions, and try/catch error handling, with a tree-walking interpreter for the full language and an LLVM-backed native compiler for numeric-heavy workloads.
 
-## Requirements
+## Build
 
-- PHP 8.1+
-- Composer
-- clang (for LLVM compilation only)
-
-## Install
+**Interpreter and LSP only** (no extra dependencies):
 
 ```bash
-composer install
+cargo build -p fel-interp -p fel-lsp
 ```
+
+**Full build including the native compiler** requires LLVM 19 (via [inkwell](https://github.com/TheDan64/inkwell)):
+
+```bash
+# macOS (Homebrew)
+brew install llvm@19
+export LLVM_SYS_191_PREFIX=/opt/homebrew/opt/llvm@19
+
+cargo build
+```
+
+The `LLVM_SYS_191_PREFIX` variable must be set whenever you build `fel-compiler` or `fel-cli`. You can add it to your shell profile or a `.env` file.
 
 ## CLI Usage
 
+The `fel` binary (from `crates/fel-cli`) has three subcommands:
+
 ```bash
-# Run a script
-php bin/fel script.fel
+# Run a .fel file with the tree-walking interpreter (full language, incl. generators)
+fel run examples/01_hello.fel
 
-# Start REPL
-php bin/fel
+# Compile a .fel file to a native binary via LLVM (numeric subset — see compile_demo.fel)
+fel compile examples/compile_demo.fel          # produces ./compile_demo
+fel compile examples/compile_demo.fel -o out   # custom output name
+fel compile --emit-llvm examples/compile_demo.fel  # print LLVM IR instead
 
-# Compile to LLVM IR
-php bin/fel --compile script.fel
-# produces script.ll — then build native binary:
-clang -O2 script.ll src/Compiler/Runtime/fel_runtime.c -o script
+# Start the language server (LSP over stdio, for editors)
+fel lsp
 ```
 
-## Examples
+## Crate Layout
 
-Working scripts in `examples/`. Run any with `php bin/fel examples/<name>.fel`.
-
-| Script | Demonstrates |
+| Crate | Role |
 |---|---|
-| `01_hello.fel` | Variables, strings, arithmetic |
-| `02_fibonacci.fel` | Recursion + iterative loop |
-| `03_fizzbuzz.fel` | for-in, range, if/else, modulo |
-| `04_higher_order.fel` | map / filter / reduce |
-| `05_strings.fel` | String ops + `stdlib/string` |
-| `06_data.fel` | Hashes, nested data, sort, unique |
-| `07_closures.fel` | Closures, captured state |
-| `08_math.fel` | `stdlib/math` |
-| `09_packages.fel` | `date` package |
-| `10_json.fel` | `stdlib/json` decode/encode |
-| `11_generators.fel` | Lazy generators, infinite sequences |
-| `compile_demo.fel` | Numeric subset that compiles to a **native binary** |
-
-See `examples/README.md` for details.
+| `fel-token` | Token types |
+| `fel-lexer` | Tokenizer |
+| `fel-ast` | AST node definitions |
+| `fel-parser` | Pratt parser — source text to AST |
+| `fel-runtime` | C-compatible runtime library for native binaries (staticlib) |
+| `fel-compiler` | AST to LLVM IR / native object via inkwell |
+| `fel-interp` | Tree-walking interpreter |
+| `fel-lsp` | Language server (diagnostics, hover, completion, go-to-definition, document symbols, signature help) |
+| `fel-cli` | `fel` binary — wires up run / compile / lsp |
 
 ## Language
 
-Syntax tour lives in the example scripts — see the table above and
-`examples/README.md`. Language rules in brief:
+### Basics
 
-- `//` comments; statements end with `;` (last expression in a block is its return value).
-- `let x = ...;` declares, `x = ...;` reassigns. Compound assignment: `x += 1`, `-=`, `*=`, `/=`, `%=`.
-  Functions: `fn(a, b) { ... }`. Optional Go-style type hints: `fn(a: Int): Int { ... }` (parsed, dynamic at runtime).
-- `if`/`else`/`else if`, `while`, `for (x in ...)` with `break` and `continue`.
-- `match (x) { 1 => "one", _ => "other" }` — value matching with a `_` wildcard.
-- Errors: `throw "msg"` raises; `try { ... } catch (e) { ... }` recovers (catches thrown and runtime errors).
-- Generators: a function using `yield` becomes a lazy generator; drive it with `for-in`, `take`, `to_array`.
-- Arrays `[1, 2, 3]`, hashes `{"k": v}`. Read with `arr[i]`, `hash["k"]`, or `hash.k`.
-  Hashes are immutable in place — build a new hash literal instead.
-- Structs (Go-style, no classes/inheritance):
-  - `struct Point { x, y }` then `Point{x: 1, y: 2}`; access fields with `p.x`.
-  - Methods via receiver: `fn (p Point) dist() { sqrt(p.x*p.x + p.y*p.y) }`, called `p.dist()`.
-  - Interfaces: `interface Shape { area }`; check with `implements(value, Shape)` (structural).
-- `import "stdlib/<name>"` binds a module (e.g. `import "stdlib/math"` exposes `math.sqrt`).
-  Stdlib modules: `math`, `string`, `array`, `json`, `io`, `types`.
+```fel
+// Comments use //.  Statements end with ;.
+// The last expression in a block is its return value.
+
+let x = 42;
+let s = "hello";
+display(x);      // print a value
+
+// Reassignment and compound assignment
+x = x + 1;
+x += 10;  // also -=, *=, /=, %=
+```
+
+### Functions and type hints
+
+```fel
+let add = fn(a, b) { a + b };
+
+// Optional Go-style type hints — parsed, dynamic at runtime
+fn (a: Int, b: Int): Int { a + b }
+```
+
+### Control flow
+
+```fel
+if (x > 0) { display("positive") } else { display("non-positive") }
+
+while (x > 0) { x -= 1 }
+
+for (i in range(1, 11)) {
+  if (i % 2 == 0) { continue }
+  display(i)
+}
+
+match (x) {
+  1 => "one",
+  2 => "two",
+  _ => "other"
+}
+```
+
+### Error handling
+
+```fel
+throw "something went wrong"
+
+try {
+  risky()
+} catch (e) {
+  display(e)
+}
+```
+
+### Closures
+
+```fel
+let make_counter = fn() {
+  let n = 0
+  fn() { n += 1; n }
+}
+let counter = make_counter()
+display(counter())   // 1
+display(counter())   // 2
+```
+
+### Generators
+
+A function that uses `yield` becomes a lazy generator. Drive it with `for-in`, `take`, or `to_array`.
+
+```fel
+let evens = fn() {
+  let n = 0
+  while (true) { yield n; n += 2 }
+}
+display(take(evens(), 5))   // [0, 2, 4, 6, 8]
+```
+
+### Arrays and hashes
+
+```fel
+let arr = [1, 2, 3]
+display(arr[0])        // 1
+display(push(arr, 4))  // [1, 2, 3, 4] — returns new array
+
+let h = {"name": "Alice", "age": 30}
+display(h["name"])     // Alice
+display(h.age)         // 30  (dot shorthand)
+// Hashes are immutable in place — build a new hash literal to "update"
+```
+
+### Structs, methods, interfaces
+
+```fel
+struct Point { x, y }
+
+let p = Point{x: 3, y: 4}
+display(p.x)   // 3
+
+// Receiver method
+fn (p Point) dist() { sqrt(p.x*p.x + p.y*p.y) }
+display(p.dist())   // 5
+
+// Interfaces (structural)
+interface Shape { area }
+display(implements(p, Shape))   // false — Point has no area method
+```
+
+### Standard library
+
+```fel
+import "stdlib/math"
+display(math.sqrt(16))    // 4
+
+import "stdlib/string"
+display(string.repeat("ab", 3))   // "ababab"
+```
+
+Available stdlib modules: `math`, `string`, `array`, `json`, `io`, `types`.
+
+### Packages
+
+Native packages ship with the runtime (pure Rust, no Composer, no vendor directory):
+
+```fel
+import "date"
+display(date.today())                          // "2024-01-15"
+display(date.format(date.now(), "Y-m-d"))
+
+import "http"
+let body = http.get("https://api.example.com/data")
+display(body)
+```
 
 ### Built-in functions
 
@@ -85,9 +204,9 @@ Syntax tour lives in the example scripts — see the table above and
 | `split(str, sep)` / `join(arr, sep)` | String/array conversion |
 | `trim(s)` / `upper(s)` / `lower(s)` | String ops |
 | `contains(str, sub)` | Substring check |
-| `range(end)` / `range(start, end)` / `range(start, end, step)` | Integer range (eager — full array) |
-| `lazy_range(...)` / `count_from(start, step?)` | Lazy generators (on-demand; `count_from` is infinite) |
-| `take(seq, n)` / `to_array(gen)` | Bound / materialize a generator |
+| `range(end)` / `range(start, end)` / `range(start, end, step)` | Integer range (eager) |
+| `lazy_range(...)` / `count_from(start, step?)` | Lazy generators (`count_from` is infinite) |
+| `take(seq, n)` / `to_array(gen)` | Bound / materialise a generator |
 | `map(arr, fn)` / `filter(arr, fn)` / `reduce(arr, fn, init)` | Higher-order array |
 | `sort(arr)` / `sort_by(arr, fn)` / `reverse(arr)` | Sorting |
 | `flatten(arr)` / `unique(arr)` | Array reshaping |
@@ -97,204 +216,92 @@ Syntax tour lives in the example scripts — see the table above and
 | `floor(x)` / `ceil(x)` / `round(x)` | Rounding |
 | `min(a, b)` / `max(a, b)` / `log(x)` | Math |
 | `sin(x)` / `cos(x)` / `tan(x)` | Trigonometry |
+| `implements(val, iface)` | Structural interface check |
 
-## Embedding in PHP
+## Examples
 
-```php
-use Fel\Engine;
+Working scripts in `examples/`. Run any with `fel run examples/<name>.fel`.
 
-$engine = new Engine();
-$engine->setVar('user', ['age' => 25, 'country' => 'US']);
-$engine->registerFunc('send_email', fn($to) => mail($to, 'Hi', '...'));
-
-$result = $engine->eval('
-  if (user["age"] >= 18) {
-    send_email("hi@example.com");
-    "sent"
-  } else {
-    "blocked"
-  }
-');
-
-echo $result;  // "sent"
-
-if ($engine->hasErrors()) {
-    print_r($engine->errors());
-}
-```
-
-### Extension classes
-
-```php
-use Fel\{Engine, Extension};
-
-class HttpExtension implements Extension {
-    public function register(Engine $engine): void {
-        $engine->registerFunc('http_get', fn(string $url): string => file_get_contents($url));
-    }
-}
-
-$engine = new Engine();
-$engine->loadExtension(new HttpExtension());
-$engine->eval('display(http_get("https://example.com"))');
-```
-
-### Sandbox mode
-
-```php
-// Blocks all file I/O and system calls
-$engine = new Engine(sandbox: true);
-$result = $engine->eval($untrustedCode);
-```
-
-## Package System
-
-FEL has a native package system — no Composer, no vendor directory.
-
-### Packages
-
-```bash
-fel add http        # add package to fel.toml + install
-fel add date
-fel remove http     # remove package
-fel install         # install all deps from fel.toml
-fel list            # list installed packages
-```
-
-### Using packages in FEL
-
-```fel
-import "http";
-let body = http.get("https://api.example.com/data");
-display(body);
-
-import "date";
-display(date.today());          // "2024-01-15"
-display(date.format(date.now(), "Y-m-d H:i:s"));
-```
-
-### `fel.toml`
-
-Every project has a `fel.toml` manifest:
-
-```toml
-[package]
-name = "my-project"
-version = "1.0.0"
-description = "My FEL project"
-
-[dependencies]
-http = "1.0.0"
-date = "1.0.0"
-```
-
-### Writing a package
-
-```
-packages/
-  mypkg/
-    fel.toml     # name, version, description
-    index.fel      # must end with a hash literal (the module)
-    native.php     # optional: return ['func_name' => callable]
-```
-
-`native.php` exposes PHP functions to FEL:
-
-```php
-<?php
-return [
-    'redis_get' => fn(string $key): string => $redis->get($key),
-    'redis_set' => fn(string $key, string $val): bool => $redis->set($key, $val),
-];
-```
-
-`index.fel` wraps them into a module hash:
-
-```fel
-{
-  "get": fn(key) { redis_get(key) },
-  "set": fn(key, val) { redis_set(key, val) }
-}
-```
-
-Then users do:
-
-```fel
-import "redis";
-redis.set("counter", "42");
-display(redis.get("counter"));
-```
-
-### Bundled packages
-
-| Package | Functions |
+| Script | Demonstrates |
 |---|---|
-| `http` | `get(url)`, `post(url, body)` |
-| `date` | `now()`, `today()`, `format(ts, fmt)`, `parse(str)`, `diff(a, b)`, `add(ts, secs)` |
+| `01_hello.fel` | Variables, strings, arithmetic |
+| `02_fibonacci.fel` | Recursion + iterative loop |
+| `03_fizzbuzz.fel` | `for-in`, `range`, `if`/`else`, modulo |
+| `04_higher_order.fel` | `map` / `filter` / `reduce` |
+| `05_strings.fel` | String ops + `stdlib/string` |
+| `06_data.fel` | Hashes, nested data, `sort_by`, `unique` |
+| `07_closures.fel` | Closures, captured state |
+| `08_math.fel` | `stdlib/math` |
+| `09_packages.fel` | `date` package — output is time-varying |
+| `10_json.fel` | `stdlib/json` decode/encode |
+| `11_generators.fel` | Lazy generators, infinite sequences |
+| `12_http.fel` | `http` package — requires network access |
+| `13_structs.fel` | Go-style structs, receiver methods, interfaces |
+| `14_control_flow.fel` | `break`/`continue`, `match`, compound assignment |
+| `15_generators_errors.fel` | User `yield` generators, `try`/`catch`/`throw` |
+| `compile_demo.fel` | Numeric subset that compiles to a native binary |
 
-### Global package cache
+See `examples/README.md` for more detail.
 
-Packages also resolve from `~/.fel/packages/<name>/` — install once, use in any project.
+## Native Compilation (LLVM)
 
-## LLVM IR Compilation
-
-Compiles FEL to LLVM IR text (`.ll`) using a fully-boxed `FelVal*` value strategy.
+`fel compile` produces a standalone native binary with no runtime dependency on `fel` itself. It uses a fully-boxed `FelVal*` value strategy via the `fel-runtime` staticlib.
 
 ```bash
-php bin/fel --compile examples/compile_demo.fel
-# Produces examples/compile_demo.ll
-
-# Build native binary (requires clang)
-clang -O2 examples/compile_demo.ll src/Compiler/Runtime/fel_runtime.c -o compile_demo
-./compile_demo
+fel compile examples/compile_demo.fel -o demo
+./demo
 ```
 
-The native binary needs no PHP at runtime — it's machine code. A mark-and-sweep
-GC (in `fel_runtime.c`) reclaims memory; CodeGen emits GC roots at every scope.
+The `--emit-llvm` flag prints LLVM IR to stdout instead of linking.
 
-**What works natively today:**
-- integer / float arithmetic, variables, reassignment
+**What the native backend supports today:**
+
+- Integer/float arithmetic, variables, reassignment
 - `if`/`else`, `while`
-- string literals, string concatenation, and string `==`/`!=`
-- arrays of numbers, `display`
-- top-level user functions and **recursion** (e.g. factorial, fibonacci) —
-  with transient GC rooting so collections mid-expression are safe
+- String literals, concatenation, `==`/`!=`
+- Arrays of numbers, `display`
+- Top-level user functions and recursion (factorial, fibonacci, etc.)
 
-What is interpreter-only (NOT yet in the native backend):
-- closures, higher-order functions, passing functions as values
-- generic builtins (`to_str`, `len`, `push`, math fns, ...) — only `display` is wired
-- index expressions, hashes, structs, generators, match, try/catch
+**Interpreter-only (not yet in the native backend):**
 
-Run `examples/compile_demo.fel` for a program that compiles and runs natively.
-Anything richer — use the interpreter (`php bin/fel script.fel`). The native
-pipeline is verified end-to-end by `tests/Compiler/NativeCompileTest.php`
-(skipped automatically when clang is absent).
+- Closures, higher-order functions, functions as values
+- Most built-ins beyond `display`
+- Index expressions on hashes, structs, generators, `match`, `try`/`catch`
 
-## Project structure
+For anything beyond the numeric subset, use `fel run`.
+
+## Editor Support (Zed)
+
+The Zed extension lives in `editors/zed-fel/`. It provides:
+
+- **Syntax highlighting, outline, folding** — powered by the `tree-sitter-fel/` grammar.
+- **Diagnostics, hover, completion (including member completion after `.`), signature help, document symbols, go-to-definition** — powered by the FEL language server (`fel lsp`), which speaks JSON-RPC LSP over stdio.
+
+Install in Zed: open the command palette → **`zed: install dev extension`** → select `editors/zed-fel/`.
+
+The extension spawns `fel lsp` automatically; make sure `fel` is on your `PATH`. See [`editors/zed-fel/README.md`](editors/zed-fel/README.md) for details.
+
+> Note: definition resolution is single-file for now; cross-file `import` resolution is not yet wired.
+
+## Project Structure
 
 ```
-bin/fel                   CLI entry point
-src/
-  Lexer/Lexer.php           Tokenizer
-  Parser/Parser.php         Pratt parser → AST
-  Ast/Node/                 AST node classes
-  Evaluator/
-    Evaluator.php           Tree-walking interpreter
-    Builtins.php            Built-in functions
-  Object/                   Runtime value types
-  Loader/
-    Importer.php            Module loader
-    ModuleCache.php         Parse-once cache
-  Compiler/
-    Compiler.php            Orchestrates compilation
-    CodeGen.php             AST → LLVM IR
-    SymbolTable.php         Variable scoping for codegen
-    TypeInference.php       Type inference (stub)
-    IR/                     LLVM IR builder scaffolding
-    Runtime/
-      fel_runtime.c/h       C runtime library
-  Engine.php                Embeddable PHP API
-  Extension.php             Extension interface
+crates/
+  fel-token/        Token types
+  fel-lexer/        Tokenizer
+  fel-ast/          AST node definitions
+  fel-parser/       Pratt parser
+  fel-runtime/      C-compatible runtime staticlib (for native binaries)
+  fel-compiler/     AST → LLVM IR / native object (inkwell / LLVM 19)
+  fel-interp/       Tree-walking interpreter
+  fel-lsp/          Language server (JSON-RPC over stdio)
+  fel-cli/          `fel` binary (run / compile / lsp)
 stdlib/
-  math.fel / string.fel / array.fel / io.fel / json.fel / types.fel
+  math.fel  string.fel  array.fel  json.fel  io.fel  types.fel
+packages/
+  date/             Native date package (pure Rust)
+  http/             Native HTTP package (pure Rust)
+examples/           Example .fel scripts (see above)
+tree-sitter-fel/    FEL tree-sitter grammar
+editors/zed-fel/    Zed extension
 ```

@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+import "stdlib/json"let raw = {"name": "Alice", "age": 30, "languages": ["FEL", "PHP"]};display(Raw JSON:)display(raw)let data = (json[decode])(raw);display()display(Decoded fields:)display((name:       + (data[name])))display((age:        + to_str((data[age]))))display((languages:  + to_str((data[languages]))))let updated = {name:(data[name]), age:((data[age]) + 1), languages:(data[languages]), active:true};display()display(Re-encoded JSON:)display((json[encode])(updated))let report = {total:3, items:[a, b, c]};display()display(Encoded report:)display((json[encode])(report))

@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+let numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];display((Numbers:  + to_str(numbers)))let double = fn(x) (x * 2);let is_even = fn(x) ((x % 2) == 0);let doubled = map(numbers, double);display((Doubled:  + to_str(doubled)))let squared = map(numbers, fn(x) (x * x));display((Squared:  + to_str(squared)))let evens = filter(numbers, is_even);display((Evens:    + to_str(evens)))let sum = reduce(numbers, fn(acc, x) (acc + x), 0);display((Sum:      + to_str(sum)))let product = reduce(numbers, fn(acc, x) (acc * x), 1);display((Product:  + to_str(product)))let result = reduce(map(filter(numbers, is_even), fn(x) (x * x)), fn(acc, x) (acc + x), 0);display((Sum of squares of evens:  + to_str(result)))

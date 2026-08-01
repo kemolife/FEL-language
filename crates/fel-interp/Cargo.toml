@@ -1,0 +1,12 @@
+[package]
+name = "fel-interp"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+corosensei = "0.3.4"
+fel-ast = { path = "../fel-ast" }
+fel-parser = { path = "../fel-parser" }
+indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+ureq = "2"

@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/fel-token",
+    "crates/fel-lexer",
+    "crates/fel-ast",
+    "crates/fel-parser",
+    "crates/fel-runtime",
+    "crates/fel-compiler",
+    "crates/fel-cli",
+    "crates/fel-lsp",
+    "crates/fel-interp",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"

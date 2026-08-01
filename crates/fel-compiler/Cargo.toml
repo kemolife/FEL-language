@@ -1,0 +1,12 @@
+[package]
+name = "fel-compiler"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+fel-ast = { path = "../fel-ast" }
+fel-parser = { path = "../fel-parser" }
+inkwell = { version = "0.9", features = ["llvm19-1"] }
+
+[dev-dependencies]
+fel-runtime = { path = "../fel-runtime" }

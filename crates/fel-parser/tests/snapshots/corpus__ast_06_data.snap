@@ -1,0 +1,5 @@
+---
+source: crates/fel-parser/tests/corpus.rs
+expression: program.to_string()
+---
+let users = {alice:{age:30, city:Berlin}, bob:{age:25, city:Lisbon}, carol:{age:35, city:Berlin}};display(--- Users ---)for (name in keys(users)) let u = (users[name]);display(((((upper(name) + : age ) + to_str((u[age]))) + , ) + (u[city])))let scores = [{name:Alice, score:88}, {name:Bob, score:72}, {name:Carol, score:95}];display()display(--- Scores sorted (high to low) ---)let ranked = reverse(sort_by(scores, fn(r) (r[score])));for (r in ranked) display((((r[name]) + : ) + to_str((r[score]))))let cities = [Berlin, Lisbon, Berlin, Oslo, Lisbon];display()display((All cities:     + to_str(cities)))display((Unique cities:  + to_str(unique(cities))))display((Sorted cities:  + to_str(sort(cities))))
