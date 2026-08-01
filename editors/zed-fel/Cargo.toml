@@ -1,3 +1,6 @@
+# Standalone: Zed builds this crate on its own, not as part of the root workspace.
+[workspace]
+
 [package]
 name = "zed_fel"
 version = "0.1.0"

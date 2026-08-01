@@ -4,12 +4,13 @@ Editor support for [FEL](../../README.md) in [Zed](https://zed.dev):
 
 - **Syntax highlighting, outline, folding** via the `tree-sitter-fel` grammar.
 - **Live diagnostics, hover, completion, go-to-definition** via the FEL language
-  server (`bin/fel-lsp`), which reuses FEL's own lexer + parser.
+  server (`fel lsp`), which reuses FEL's own lexer + parser.
 
 ## Prerequisites
 
-- `php` (8.1+) on your `PATH` — the language server is a PHP process.
-- `composer install` run once in the repo root (the server uses the autoloader).
+- The `fel` binary. Either on your `PATH`, or built in the repo:
+  `cargo build --release` (the extension falls back to
+  `<worktree>/target/release/fel`).
 - Zed (it compiles the extension + grammar to WebAssembly on install).
 
 ## Install as a dev extension
@@ -39,9 +40,10 @@ Editor support for [FEL](../../README.md) in [Zed](https://zed.dev):
 ## Architecture
 
 ```
-tree-sitter-fel/   grammar (syntax) — used by Zed directly
-editors/zed-fel/   this extension — registers .fel, spawns the server
-src/Lsp/, bin/fel-lsp   PHP language server (semantics)
+tree-sitter-fel/     grammar (syntax) — used by Zed directly
+editors/zed-fel/     this extension — registers .fel, spawns the server
+crates/fel-lsp/      language server (semantics), driven by `fel lsp`
+crates/fel-cli/      the `fel` binary (run / compile / lsp)
 ```
 
 Definition resolution is single-file for v1; cross-file `import` resolution is

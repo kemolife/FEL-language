@@ -12,18 +12,18 @@ impl zed::Extension for FelExtension {
         _language_server_id: &LanguageServerId,
         worktree: &Worktree,
     ) -> Result<Command> {
-        // The FEL language server is a PHP script shipped with the project.
-        // It requires `php` on PATH and `composer install` run in the repo.
-        let php = worktree
-            .which("php")
-            .ok_or_else(|| "php not found on PATH".to_string())?;
-
-        let root = worktree.root_path();
-        let server = format!("{root}/bin/fel-lsp");
+        // The language server is the `fel` binary's `lsp` subcommand. Prefer a
+        // `fel` on PATH (installed toolchain); otherwise fall back to the
+        // release build inside the worktree, which is what a repo checkout has
+        // after `cargo build --release`.
+        let fel = worktree.which("fel").unwrap_or_else(|| {
+            let root = worktree.root_path();
+            format!("{root}/target/release/fel")
+        });
 
         Ok(Command {
-            command: php,
-            args: vec![server],
+            command: fel,
+            args: vec!["lsp".to_string()],
             env: vec![],
         })
     }
