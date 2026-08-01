@@ -329,7 +329,7 @@ impl UserGen {
                 // since they have no meaningful semantics for a generator body's
                 // return value (the generator produces values via yield, not return).
                 // Signal::Error is stored and causes iteration to stop.
-                let result = interp.eval_block_pub(&body, &env);
+                let result = interp.eval_block(&body, &env);
 
                 // Clean up the yielder stack entry before returning.
                 pop_yielder();

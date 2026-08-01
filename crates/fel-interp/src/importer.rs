@@ -77,7 +77,7 @@ pub fn load_module(import_path: &str, interp: &mut Interp) -> EvalResult {
         let module_env = env::new_global();
         let mut result = Value::Null;
         for stmt in &program.stmts {
-            result = match interp.eval_stmt_in(stmt, &module_env) {
+            result = match interp.eval_stmt(stmt, &module_env) {
                 Ok(v) => v,
                 Err(Signal::Return(v)) => v,
                 Err(e) => return Err(e),
@@ -119,7 +119,7 @@ pub fn load_module(import_path: &str, interp: &mut Interp) -> EvalResult {
     let module_env = env::new_global();
     let mut result = Value::Null;
     for stmt in &program.stmts {
-        result = match interp.eval_stmt_in(stmt, &module_env) {
+        result = match interp.eval_stmt(stmt, &module_env) {
             Ok(v) => v,
             Err(Signal::Return(v)) => v,
             Err(e) => return Err(e),

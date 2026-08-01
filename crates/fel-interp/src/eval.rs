@@ -33,34 +33,18 @@ pub struct Interp {
 }
 
 impl Interp {
+    /// Interpreter writing to stdout, resolving `stdlib`/`packages` relative to
+    /// the current directory.
     pub fn new() -> Self {
-        Interp {
-            global: env::new_global(),
-            output: Box::new(std::io::stdout()),
-            stdlib_dir: PathBuf::from("./stdlib"),
-            packages_dir: PathBuf::from("./packages"),
-            module_cache: ModuleCache::new(),
-        }
+        Self::with_output(Box::new(std::io::stdout()))
     }
 
     pub fn with_output(output: Box<dyn Write>) -> Self {
-        Interp {
-            global: env::new_global(),
+        Self::new_with_dirs(
             output,
-            stdlib_dir: PathBuf::from("./stdlib"),
-            packages_dir: PathBuf::from("./packages"),
-            module_cache: ModuleCache::new(),
-        }
-    }
-
-    pub fn new_with_stdlib(output: Box<dyn Write>, stdlib_dir: PathBuf) -> Self {
-        Interp {
-            global: env::new_global(),
-            output,
-            stdlib_dir,
-            packages_dir: PathBuf::from("./packages"),
-            module_cache: ModuleCache::new(),
-        }
+            PathBuf::from("./stdlib"),
+            PathBuf::from("./packages"),
+        )
     }
 
     pub fn new_with_dirs(
@@ -75,20 +59,6 @@ impl Interp {
             packages_dir,
             module_cache: ModuleCache::new(),
         }
-    }
-
-    /// Evaluate a single statement in an explicitly provided environment.
-    /// Used by the importer to run module code in a fresh scope.
-    pub fn eval_stmt_in(&mut self, stmt: &Stmt, env: &Env) -> EvalResult {
-        self.eval_stmt(stmt, env)
-    }
-
-    /// Public wrapper around `eval_block`, used by `generator::UserGen` so the
-    /// coroutine closure (which only has a `*mut Interp` raw pointer, not a
-    /// Rust reference to `self`) can call back into the interpreter to run the
-    /// generator body.
-    pub fn eval_block_pub(&mut self, block: &Block, env: &Env) -> EvalResult {
-        self.eval_block(block, env)
     }
 
     /// Evaluate a full program. Unwraps a top-level `Return` signal.
@@ -106,7 +76,9 @@ impl Interp {
 
     // ── Statements ────────────────────────────────────────────────────────────
 
-    fn eval_stmt(&mut self, stmt: &Stmt, env: &Env) -> EvalResult {
+    /// Evaluate a single statement in an explicitly provided environment.
+    /// `importer` calls this to run module code in a fresh scope.
+    pub(crate) fn eval_stmt(&mut self, stmt: &Stmt, env: &Env) -> EvalResult {
         match stmt {
             Stmt::Let { name, value, .. } => {
                 let val = match value {
@@ -218,7 +190,9 @@ impl Interp {
 
     // ── Block ─────────────────────────────────────────────────────────────────
 
-    fn eval_block(&mut self, block: &Block, env: &Env) -> EvalResult {
+    /// `generator::UserGen` calls this from its coroutine closure, which holds
+    /// only a `*mut Interp` raw pointer, to run the generator body.
+    pub(crate) fn eval_block(&mut self, block: &Block, env: &Env) -> EvalResult {
         let mut result = Value::Null;
         for stmt in &block.stmts {
             result = self.eval_stmt(stmt, env)?; // propagates Return/Break/Continue/Error
