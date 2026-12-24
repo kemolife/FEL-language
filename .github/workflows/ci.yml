@@ -49,6 +49,24 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+  rust-no-llvm:
+    name: Rust without LLVM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --workspace --exclude fel-compiler --no-default-features --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --exclude fel-compiler --no-default-features
+
   zed-extension:
     name: Zed extension (wasm)
     runs-on: ubuntu-latest

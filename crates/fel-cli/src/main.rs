@@ -59,6 +59,16 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(not(feature = "native"))]
+fn run_compile(_file: PathBuf, _out: Option<PathBuf>, _emit_llvm: bool) -> ExitCode {
+    eprintln!(
+        "error: this `fel` was built without the `native` feature, so `fel compile` is unavailable"
+    );
+    eprintln!("rebuild with `cargo build -p fel-cli --features native` (needs LLVM 19)");
+    ExitCode::FAILURE
+}
+
+#[cfg(feature = "native")]
 fn run_compile(file: PathBuf, out: Option<PathBuf>, emit_llvm: bool) -> ExitCode {
     let src = match std::fs::read_to_string(&file) {
         Ok(s) => s,

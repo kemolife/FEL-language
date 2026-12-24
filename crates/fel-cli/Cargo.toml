@@ -7,8 +7,13 @@ version.workspace = true
 name = "fel"
 path = "src/main.rs"
 
+[features]
+default = ["native"]
+# `fel compile`. Needs LLVM 19; turn it off to build `fel` without LLVM.
+native = ["dep:fel-compiler"]
+
 [dependencies]
-fel-compiler = { path = "../fel-compiler" }
+fel-compiler = { path = "../fel-compiler", optional = true }
 fel-interp = { path = "../fel-interp" }
 fel-lsp = { path = "../fel-lsp" }
 fel-parser = { path = "../fel-parser" }

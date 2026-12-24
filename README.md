@@ -10,6 +10,12 @@
 cargo build -p fel-interp -p fel-lsp
 ```
 
+**The `fel` binary without the native compiler** (no LLVM; `fel run` and `fel lsp` work, `fel compile` does not):
+
+```bash
+cargo build -p fel-cli --no-default-features
+```
+
 **Full build including the native compiler** requires LLVM 19 (via [inkwell](https://github.com/TheDan64/inkwell)):
 
 ```bash
@@ -20,7 +26,7 @@ export LLVM_SYS_191_PREFIX=/opt/homebrew/opt/llvm@19
 cargo build
 ```
 
-The `LLVM_SYS_191_PREFIX` variable must be set whenever you build `fel-compiler` or `fel-cli`. You can add it to your shell profile or a `.env` file.
+The `LLVM_SYS_191_PREFIX` variable must be set whenever you build `fel-compiler`, or `fel-cli` with its default features. You can add it to your shell profile or a `.env` file.
 
 ## CLI Usage
 
