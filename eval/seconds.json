@@ -1,0 +1,29 @@
+{
+  "level": "hard",
+  "under_specified": false,
+  "hidden": [
+    "seconds(\"90m\") == 5400",
+    "seconds(\"30m1h\") == -1",
+    "seconds(\"\") == -1",
+    "seconds(\"h\") == -1",
+    "seconds(\"1h1h\") == -1",
+    "seconds(\" 1h\") == -1",
+    "seconds(\"+1h\") == -1",
+    "seconds(\"10\") == -1",
+    "seconds(\"99999999999999999999s\") == -1",
+    "seconds(\"9223372036854775807h\") == -1",
+    "seconds(\"0s\") == 0"
+  ],
+  "change": [
+    [
+      "The units are h, m and s.",
+      "The units are d (days), h, m and s."
+    ]
+  ],
+  "changed_hidden": [
+    "seconds(\"1d2h\") == 93600",
+    "seconds(\"2h1d\") == -1",
+    "seconds(\"1d1s\") == 86401",
+    "seconds(\"90m\") == 5400"
+  ]
+}

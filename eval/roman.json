@@ -1,0 +1,32 @@
+{
+  "level": "easy",
+  "under_specified": false,
+  "hidden": [
+    "roman(3999) == \"MMMCMXCIX\"",
+    "roman(0) == \"\"",
+    "roman(-3) == \"\"",
+    "roman(4000) == \"\""
+  ],
+  "change": [
+    [
+      "in capital letters",
+      "in lowercase letters"
+    ],
+    [
+      "\"IV\"",
+      "\"iv\""
+    ],
+    [
+      "\"MCMXCIV\"",
+      "\"mcmxciv\""
+    ],
+    [
+      "\"LVIII\"",
+      "\"lviii\""
+    ]
+  ],
+  "changed_hidden": [
+    "roman(3999) == \"mmmcmxcix\"",
+    "roman(4000) == \"\""
+  ]
+}
