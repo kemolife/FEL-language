@@ -56,9 +56,6 @@ struct Checker<'a> {
 
 /// Parses and checks one expression. Error offsets are bytes into `text`.
 pub(crate) fn check(text: &str, sig: &Signature, vars: &[Param]) -> At<Node> {
-    if let Some(at) = unterminated_string(text) {
-        return Err((at, "this string is never closed".into()));
-    }
     let (program, errors) = fel_parser::parse(text);
     if let Some(e) = errors.first() {
         let at = (e.col as usize)
@@ -93,23 +90,6 @@ pub(crate) fn check(text: &str, sig: &Signature, vars: &[Param]) -> At<Node> {
         return Err((0, format!("this never calls `{}`", sig.name)));
     }
     Ok(node)
-}
-
-/// The FEL lexer accepts a string that runs to the end of input. A spec should not.
-fn unterminated_string(text: &str) -> Option<usize> {
-    let mut open = None;
-    let mut chars = text.char_indices();
-    while let Some((i, c)) = chars.next() {
-        match (c, open) {
-            ('"', None) => open = Some(i),
-            ('"', Some(_)) => open = None,
-            ('\\', Some(_)) => {
-                chars.next();
-            }
-            _ => {}
-        }
-    }
-    open
 }
 
 fn offset(span: Span) -> usize {

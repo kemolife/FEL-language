@@ -87,3 +87,14 @@ fn spec_test_reports_the_failing_example() {
     let err = String::from_utf8_lossy(&bad.stderr).into_owned();
     assert!(err.contains("half.md:9: tests failed"), "{err}");
 }
+
+#[test]
+fn run_reports_an_unterminated_string() {
+    let file = std::env::temp_dir().join(format!("fel-string-{}.fel", std::process::id()));
+    std::fs::write(&file, "let a = 1;\nlet b = \"abc\n").unwrap();
+    let out = fel(&["run", file.to_str().unwrap()]);
+    std::fs::remove_file(&file).unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(err.contains("unterminated string (line 2)"), "{err}");
+}

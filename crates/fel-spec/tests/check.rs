@@ -84,7 +84,7 @@ fn broken_examples_point_at_the_mistake() {
         &example_errors(sig, r#"f("x") == len("a"#),
         9,
         17,
-        "never closed",
+        "unterminated string",
     );
 }
 

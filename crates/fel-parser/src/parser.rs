@@ -316,6 +316,10 @@ impl Parser {
             TokenType::Try => self.parse_try_expression(),
             TokenType::Match => self.parse_match_expression(),
             TokenType::Yield => self.parse_yield_expression(),
+            TokenType::Illegal if tok.literal.starts_with('"') => {
+                self.add_error("unterminated string".to_string(), &tok);
+                None
+            }
             _ => {
                 self.add_error(
                     format!("no prefix parse function for {} found", tok.ty.as_str()),
