@@ -73,9 +73,20 @@ lists. `<`, `<=`, `>` and `>=` compare exactly.
 
 ## Invariants
 
-An invariant binds one to three variables and is checked on many generated
-inputs, including empty values and integer limits. Exclude inputs that the
-function does not accept with `||`, which stops at the first true side:
+An invariant binds one to three variables. `fel` checks it on a fixed set of edge
+cases, then on 256 random inputs from a fixed seed, so the same module always gets
+the same result. It shrinks a failing random input before reporting it.
+
+| Type | Always checked | Random |
+|---|---|---|
+| `Int` | 0, 1, -1, 2 and both integer limits | mostly -100 to 100, sometimes any |
+| `Float` | 0, 1, -1, 0.1, 1e-9, 1e15, -1e15 | up to 1e9 either way; never NaN or infinite |
+| `Bool` | both values | both values |
+| `Str` | empty, spaces, hyphens, non-ASCII, control characters, 200 characters | 0 to 20 characters |
+| `List` | empty, one of each edge case, all of them together | 0 to 20 items |
+
+Exclude inputs that the function does not accept with `||`, which stops at the
+first true side. If no input reaches the function, the invariant fails.
 
 ~~~markdown
 - for t: Int, p: Int, t < 0 || p < 1 || p > 50 || len(split_bill(t, p)) == p

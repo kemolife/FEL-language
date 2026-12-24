@@ -19,7 +19,23 @@ publish = false
 doctest = false
 
 [workspace]
+members = [\"runner\"]
 ";
+
+/// A separate crate, so that the module cannot use the test dependencies.
+const RUNNER_MANIFEST: &str = "\
+[package]
+name = \"fel-verify-runner\"
+version = \"0.0.0\"
+edition = \"2021\"
+publish = false
+
+[dependencies]
+fel-verify = { path = \"..\" }
+proptest = { version = \"=1.12.0\", default-features = false, features = [\"std\"] }
+";
+
+const LOCKFILE: &str = include_str!("../template/Cargo.lock");
 
 const MAX_MESSAGE: usize = 4000;
 
@@ -86,6 +102,7 @@ impl Workspace {
         let dir = dir.into();
         let make = || {
             fs::create_dir_all(dir.join("crate/src"))?;
+            fs::create_dir_all(dir.join("crate/runner/src"))?;
             write_if_changed(&dir.join(".gitignore"), "*\n")?;
             fs::canonicalize(&dir)
         };
@@ -152,7 +169,9 @@ impl Workspace {
         write("rustfmt.toml", "")?;
         write("clippy.toml", "")?;
         write("src/lib.rs", &harness::library(spec))?;
-        write("src/main.rs", &harness::program(spec))?;
+        write("runner/Cargo.toml", RUNNER_MANIFEST)?;
+        write("runner/src/main.rs", &harness::program(spec))?;
+        write("Cargo.lock", LOCKFILE)?;
         write("src/module.rs", code)?;
 
         let format = self.tool("rustfmt", &["--edition", "2021", "src/module.rs"])?;
@@ -162,16 +181,19 @@ impl Workspace {
         }
         report.code = fs::read_to_string(krate.join("src/module.rs")).map_err(|e| e.to_string())?;
 
-        let color = ["--quiet", "--color", "never"];
-        let build = [&["check", "--lib"], &color[..]].concat();
-        let lint = [&["clippy", "--lib"], &color[..], &["--", "-D", "warnings"]].concat();
+        let common = ["--quiet", "--locked", "--color", "never"];
+        let build = [&["check", "--lib"], &common[..]].concat();
+        let lint = [&["clippy", "--lib"], &common[..], &["--", "-D", "warnings"]].concat();
         for (gate, args) in [(Gate::Build, build), (Gate::Lint, lint)] {
             if let Some(message) = self.tool("cargo", &args)? {
                 report.failures.push(unplaced(gate, message));
                 return Ok(report);
             }
         }
-        if let Some(message) = self.tool("cargo", &[&["build"], &color[..]].concat())? {
+        if let Some(message) = self.tool(
+            "cargo",
+            &[&["build", "-p", "fel-verify-runner"], &common[..]].concat(),
+        )? {
             return Err(format!("the generated tests do not compile:\n{message}"));
         }
         report.failures = self.run_tests()?;
@@ -200,7 +222,10 @@ impl Workspace {
     }
 
     fn run_tests(&self) -> Result<Vec<Failure>, String> {
-        let exe = format!("target/debug/fel-verify{}", std::env::consts::EXE_SUFFIX);
+        let exe = format!(
+            "target/debug/fel-verify-runner{}",
+            std::env::consts::EXE_SUFFIX
+        );
         let mut cmd = Command::new(self.dir.join(exe));
         cmd.env_clear();
         let out = self.run(cmd, self.test_timeout)?;

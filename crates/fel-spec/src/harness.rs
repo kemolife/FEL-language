@@ -10,6 +10,7 @@ use crate::{Check, Spec};
 use std::fmt::Write;
 
 const SUPPORT: &str = include_str!("../template/support.rs");
+const PROPERTY: &str = include_str!("../template/property.rs");
 
 /// The library that holds the module. The constant fixes the signature.
 pub(crate) fn library(spec: &Spec) -> String {
@@ -30,6 +31,7 @@ pub(crate) fn program(spec: &Spec) -> String {
         spec.signature.name
     );
     out.push_str(SUPPORT);
+    out.push_str(PROPERTY);
     out.push_str("\nfn main() {\n    quiet_panics();\n");
     for c in &spec.examples {
         let _ = writeln!(
@@ -39,8 +41,40 @@ pub(crate) fn program(spec: &Spec) -> String {
             outcome(c, &spec.signature)
         );
     }
+    for c in &spec.invariants {
+        out.push_str(&invariant(c, &spec.signature));
+    }
     out.push_str("    println!(\"done\");\n}\n");
     out
+}
+
+/// Variables become a nested pair, `(a, (b, (c, ())))`, so that any number of them
+/// works the same way.
+fn invariant(check: &Check, sig: &Signature) -> String {
+    let mut edges = String::from("vec![()]");
+    let mut inputs = String::from("Just(())");
+    let mut pattern = String::from("()");
+    for v in check.vars.iter().rev() {
+        let ty = v.ty.rust_owned();
+        edges = format!(
+            "{{ let rest = {edges}; <{ty}>::edges().into_iter().flat_map(|e| \
+             rest.iter().map(move |r| (e.clone(), r.clone())).collect::<Vec<_>>())\
+             .collect::<Vec<_>>() }}"
+        );
+        inputs = format!("(<{ty}>::random(), {inputs})");
+        pattern = format!("(v_{}, {pattern})", v.name);
+    }
+    let shown: Vec<String> = check
+        .vars
+        .iter()
+        .map(|v| format!("{} = {{v_{0}:?}}", v.name))
+        .collect();
+    format!(
+        "    invariant({}, {edges}, {inputs}, |{pattern}| format!(\"{}\"), |{pattern}| {});\n",
+        check.line,
+        shown.join(", "),
+        outcome(check, sig)
+    )
 }
 
 /// A block of type `Result<(), String>`.
@@ -76,7 +110,7 @@ fn rust(node: &Node, sig: &Signature) -> String {
                     format!("{borrow}{}", rust(a, sig))
                 })
                 .collect();
-            format!("SUBJECT({})", args.join(", "))
+            format!("counted(SUBJECT({}))", args.join(", "))
         }
         Node::Not(n) => format!("(!{})", rust(n, sig)),
         Node::Neg(Scalar::Float, n) => format!("(-{})", rust(n, sig)),

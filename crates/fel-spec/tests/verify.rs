@@ -210,3 +210,94 @@ pub fn f(n: i64) -> i64 {
 ";
     assert_eq!(verify_int(code).failures, []);
 }
+
+/// Failures of a module for `f`, with one invariant on line 13.
+fn verify_invariant(signature: &str, example: &str, invariant: &str, code: &str) -> Report {
+    let spec = format!(
+        "# f\n\n{signature}\n\nText.\n\n## Examples\n\n- {example}\n\n## Invariants\n\n- {invariant}\n"
+    );
+    let report = verify(&spec, code);
+    for f in &report.failures {
+        assert_eq!((f.gate, f.place), (Gate::Tests, Place::Spec(13)), "{f:?}");
+    }
+    report
+}
+
+#[test]
+fn invariants_catch_what_examples_miss() {
+    // Passes every example, but a second pass changes "a--b".
+    let code = "pub fn slugify(input: &str) -> String {
+    if input == \"  Rust 2021  \" {
+        return \"rust-2021\".to_string();
+    }
+    let mut out: String = input
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    out = out.replace(\"--\", \"-\");
+    out.trim_matches('-').to_string()
+}
+";
+    let report = verify(&sample("slugify"), code);
+    assert_eq!(report.failures.len(), 1, "{report:?}");
+    assert_eq!(report.failures[0].place, Place::Spec(18));
+    assert_eq!(report, verify(&sample("slugify"), code));
+}
+
+#[test]
+fn failing_inputs_are_shrunk() {
+    let code = "pub fn f(items: &[i64]) -> i64 {
+    let big = items.iter().filter(|n| **n > 10 && **n < 100).count();
+    i64::from(big < 2)
+}
+";
+    let report = verify_invariant(
+        "f(items: List[Int]) -> Int",
+        "f([]) == 1",
+        "for items: List[Int], f(items) == 1",
+        code,
+    );
+    assert_fails(
+        &report,
+        Gate::Tests,
+        "for items = [11, 11]: the left side is 0",
+    );
+}
+
+#[test]
+fn edge_cases_and_panics_are_reported() {
+    let sig = "f(n: Int, s: Str) -> Int";
+    let code = "pub fn f(n: i64, s: &str) -> i64 {\n    n.abs() + i64::from(s.is_empty())\n}\n";
+    let report = verify_invariant(
+        sig,
+        "f(-1, \"\") == 2",
+        "for s: Str, n: Int, f(n, s) >= 0",
+        code,
+    );
+    assert_fails(
+        &report,
+        Gate::Tests,
+        "for s = \"\", n = 9223372036854775807: panicked",
+    );
+}
+
+#[test]
+fn an_invariant_that_never_calls_the_function_fails() {
+    let sig = "f(n: Int) -> Int";
+    let code = "pub fn f(n: i64) -> i64 {\n    n\n}\n";
+    let ok = verify_invariant(
+        sig,
+        "f(1) == 1",
+        "for n: Int, n < 0 || n > 9 || f(n) == n",
+        code,
+    );
+    assert_eq!(ok.failures, []);
+    let report = verify_invariant(
+        sig,
+        "f(1) == 1",
+        "for n: Int, n < 5 || n > 4 || f(n) == n",
+        code,
+    );
+    assert_fails(&report, Gate::Tests, "conditions are too narrow");
+}
