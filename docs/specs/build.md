@@ -23,6 +23,13 @@ to a newer model. Later builds of that spec ask for the same ID. Pass
 `fel` does not overwrite a generated file that was edited by hand unless you pass
 `--force`.
 
+## When a spec changes
+
+`fel` shows the model the current module and asks for the smallest change that
+follows the new spec. If the old spec is still in `.fel`, it shows a diff of the
+spec too. `--fresh` starts from nothing instead. The command prints how many lines
+were added and removed.
+
 ## When an attempt fails
 
 `fel` sends the failed module and its errors back to the model, up to three

@@ -8,6 +8,7 @@ fel-ast = { path = "../fel-ast" }
 fel-lexer = { path = "../fel-lexer" }
 fel-parser = { path = "../fel-parser" }
 fel-token = { path = "../fel-token" }
+similar = "3"
 syn = { version = "3", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 serde = { version = "1", features = ["derive"] }

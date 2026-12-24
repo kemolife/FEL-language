@@ -31,6 +31,9 @@ pub enum SpecCmd {
         /// Generate again even if nothing changed, and overwrite edited files.
         #[arg(long)]
         force: bool,
+        /// Write the module from scratch, without showing the model the current one.
+        #[arg(long)]
+        fresh: bool,
         /// How many times to ask the model before giving up.
         #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(1..=10))]
         attempts: u8,
@@ -46,6 +49,7 @@ pub fn run(cmd: SpecCmd) -> ExitCode {
             model,
             locked,
             force,
+            fresh,
             attempts,
         } => {
             let mut ok = true;
@@ -56,6 +60,7 @@ pub fn run(cmd: SpecCmd) -> ExitCode {
                     workspace,
                     locked,
                     force,
+                    fresh,
                     max_attempts: attempts.into(),
                 }));
             }
@@ -166,9 +171,11 @@ fn build(
             path,
             model,
             attempts,
+            changed_lines,
         } => {
+            let changed = changed_lines.map_or(String::new(), |n| format!(", lines changed: {n}"));
             println!(
-                "{}: built with {model} (attempts: {attempts})",
+                "{}: built with {model} (attempts: {attempts}{changed})",
                 path.display()
             );
             Ok(true)

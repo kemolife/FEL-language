@@ -22,7 +22,7 @@ pub(crate) fn system() -> String {
     )
 }
 
-pub(crate) fn first(source: &str, sig: &Signature) -> String {
+fn first(source: &str, sig: &Signature) -> String {
     format!(
         "Implement `pub {}`.\n\n<spec>\n{}\n</spec>\n",
         sig.rust(),
@@ -30,8 +30,41 @@ pub(crate) fn first(source: &str, sig: &Signature) -> String {
     )
 }
 
+/// A module that passed for an earlier version of the spec.
+pub(crate) struct Base {
+    pub code: String,
+    /// A diff of the spec, if the old text is still around.
+    pub spec_diff: Option<String>,
+}
+
+/// Asks for a small change to a module after its spec changed.
+fn update(source: &str, sig: &Signature, base: &Base) -> String {
+    let mut text = first(source, sig);
+    text.push_str(
+        "\nThis module was written for the previous version of the spec. Change as few lines as \
+         possible so that it follows the spec above, and return all of it. If it already does, \
+         return it unchanged.\n",
+    );
+    text.push_str(&format!("\n<module>\n{}\n</module>\n", base.code.trim()));
+    if let Some(diff) = &base.spec_diff {
+        text.push_str(&format!(
+            "\n<spec_changes>\n{}\n</spec_changes>\n",
+            diff.trim()
+        ));
+    }
+    text
+}
+
+/// The prompt for the next attempt. `attempts` have all failed.
+pub(crate) fn next(source: &str, spec: &Spec, base: Option<&Base>, attempts: &[Report]) -> String {
+    match base {
+        Some(base) if attempts.is_empty() => update(source, &spec.signature, base),
+        _ => repair(source, spec, attempts),
+    }
+}
+
 /// Asks for a corrected module after the last of `attempts` failed.
-pub(crate) fn repair(source: &str, spec: &Spec, attempts: &[Report]) -> String {
+fn repair(source: &str, spec: &Spec, attempts: &[Report]) -> String {
     let mut text = first(source, &spec.signature);
     let Some((last, earlier)) = attempts.split_last() else {
         return text;
@@ -98,5 +131,10 @@ pub(crate) fn version() -> String {
         }],
     };
     let attempts = [failed.clone(), failed];
-    sha256(&[system(), repair("", &spec, &attempts)].concat())
+    let base = Base {
+        code: String::new(),
+        spec_diff: Some(String::new()),
+    };
+    let update = next("", &spec, Some(&base), &[]);
+    sha256(&[system(), update, next("", &spec, None, &attempts)].concat())
 }
