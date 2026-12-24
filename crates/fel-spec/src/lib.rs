@@ -4,12 +4,16 @@
 //! The format is documented in `docs/specs/format.md`.
 
 mod expr;
+mod harness;
 mod parse;
+mod rules;
 mod signature;
+mod verify;
 
 pub use expr::Node;
 pub use parse::parse;
 pub use signature::{Param, Scalar, Signature, Ty};
+pub use verify::{Failure, Gate, Place, Report, Workspace};
 
 /// A problem in a spec file. `line` and `col` are 1-based; `col` counts characters.
 #[derive(Debug, Clone, PartialEq, Eq)]

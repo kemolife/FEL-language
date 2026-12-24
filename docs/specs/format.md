@@ -88,6 +88,25 @@ understand prose, so `fel spec check` cannot tell you that one is missing, and
 code that gets the case wrong will pass. `examples/specs/split_bill.md` has such a
 gap on purpose.
 
+## What a module may contain
+
+`fel spec test` checks a module in this order: source rules, rustfmt, build,
+clippy with warnings as errors, then the tests. Formatting is applied for you and
+is not a failure.
+
+The source rules allow functions, constants, types, impls, a short list of `std`
+modules, and a few macros such as `vec!`, `format!` and `matches!`. Everything else
+is rejected, including `unsafe`, other crates, `include!`, `env!`, `macro_rules!`
+and renaming `std`.
+
+The rules are a guard against accidents. They are not a sandbox:
+
+- A module can use as much memory as it likes until the time limit.
+- `HashMap` is allowed, and its iteration order changes between runs.
+- The rules read the source before the compiler does, so a gap in them is possible.
+
+Do not run specs or modules from people you do not trust.
+
 ## Not in version 1
 
 - More than one function in a spec, or specs that use each other

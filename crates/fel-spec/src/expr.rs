@@ -28,6 +28,25 @@ pub enum Node {
     },
 }
 
+impl Node {
+    pub(crate) fn ty(&self, sig: &Signature) -> Ty {
+        match self {
+            Node::Int(_) | Node::Len(_) => Ty::INT,
+            Node::Float(_) | Node::ToFloat(_) => Ty::FLOAT,
+            Node::Bool(_) | Node::Not(_) => Ty::BOOL,
+            Node::Str(_) => Ty::STR,
+            Node::List(item, _) => Ty::List(*item),
+            Node::Var(_, ty) => *ty,
+            Node::Call(_) => sig.ret,
+            Node::Neg(s, _) => Ty::Scalar(*s),
+            Node::Bin { op, operands, .. } => match op.as_str() {
+                "+" | "-" | "*" | "/" | "%" => *operands,
+                _ => Ty::BOOL,
+            },
+        }
+    }
+}
+
 struct Checker<'a> {
     text: &'a str,
     sig: &'a Signature,

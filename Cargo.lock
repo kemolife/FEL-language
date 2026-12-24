@@ -316,6 +316,7 @@ dependencies = [
  "fel-lexer",
  "fel-parser",
  "fel-token",
+ "proc-macro2",
  "syn 3.0.10",
 ]
 

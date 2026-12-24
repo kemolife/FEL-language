@@ -9,3 +9,4 @@ fel-lexer = { path = "../fel-lexer" }
 fel-parser = { path = "../fel-parser" }
 fel-token = { path = "../fel-token" }
 syn = { version = "3", features = ["full", "visit"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }

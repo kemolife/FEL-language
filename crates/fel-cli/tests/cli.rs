@@ -62,3 +62,28 @@ fn spec_check_reports_file_line_and_column() {
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(err.contains(&format!("{}:9:3: ", bad.display())), "{err}");
 }
+
+#[test]
+fn spec_test_reports_the_failing_example() {
+    let dir = std::env::temp_dir().join(format!("fel-spec-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let spec = dir.join("half.md");
+    std::fs::write(
+        &spec,
+        "# half\n\nhalf(n: Int) -> Int\n\nHalf of n.\n\n## Examples\n\n- half(8) == 4\n",
+    )
+    .unwrap();
+    let code = dir.join("half.rs");
+    let run = |body: &str| {
+        std::fs::write(&code, format!("pub fn half(n: i64) -> i64 {{ {body} }}")).unwrap();
+        let paths = [spec.to_str().unwrap(), code.to_str().unwrap()];
+        fel(&["spec", "test", paths[0], "--code", paths[1]])
+    };
+    let good = run("n / 2");
+    let bad = run("n / 4");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(good.status.success(), "{good:?}");
+    assert!(!bad.status.success());
+    let err = String::from_utf8_lossy(&bad.stderr).into_owned();
+    assert!(err.contains("half.md:9: tests failed"), "{err}");
+}

@@ -46,6 +46,9 @@ fel lsp
 
 # Validate a spec file (experimental, see docs/specs/format.md)
 fel spec check examples/specs/slugify.md
+
+# Check a Rust module against a spec (needs cargo, rustfmt and clippy)
+fel spec test examples/specs/slugify.md --code slugify.rs
 ```
 
 ## Crate Layout
@@ -60,7 +63,7 @@ fel spec check examples/specs/slugify.md
 | `fel-compiler` | AST to LLVM IR / native object via inkwell |
 | `fel-interp` | Tree-walking interpreter |
 | `fel-lsp` | Language server (diagnostics, hover, completion, go-to-definition, document symbols, signature help) |
-| `fel-spec` | Spec-as-source: reads spec files (experimental) |
+| `fel-spec` | Spec-as-source: reads spec files and checks code against them (experimental) |
 | `fel-cli` | `fel` binary — wires up run / compile / lsp / spec |
 
 ## Language
