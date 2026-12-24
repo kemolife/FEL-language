@@ -14,23 +14,42 @@ pub enum SpecCmd {
     /// Check a Rust module against the examples in a spec.
     Test {
         spec: PathBuf,
-        /// The module to check.
+        /// The module to check. Defaults to the generated one.
         #[arg(long)]
-        code: PathBuf,
+        code: Option<PathBuf>,
     },
-    /// Generate the Rust module for a spec with the local Claude CLI.
+    /// Generate the Rust modules for specs that changed, with the local Claude CLI.
     Build {
-        spec: PathBuf,
-        #[arg(long, default_value = "sonnet")]
-        model: String,
+        #[arg(required = true)]
+        specs: Vec<PathBuf>,
+        /// Defaults to the model in the lockfile, or `sonnet` for a new spec.
+        #[arg(long)]
+        model: Option<String>,
+        /// Never call the model. Fail if anything is out of date.
+        #[arg(long, conflicts_with = "force")]
+        locked: bool,
+        /// Generate again even if nothing changed, and overwrite edited files.
+        #[arg(long)]
+        force: bool,
     },
 }
 
 pub fn run(cmd: SpecCmd) -> ExitCode {
     let ok = match cmd {
         SpecCmd::Check { specs } => check(&specs),
-        SpecCmd::Test { spec, code } => report_errors(test(&spec, &code)),
-        SpecCmd::Build { spec, model } => report_errors(build(&spec, model)),
+        SpecCmd::Test { spec, code } => report_errors(test(&spec, code)),
+        SpecCmd::Build {
+            specs,
+            model,
+            locked,
+            force,
+        } => {
+            let mut ok = true;
+            for spec in &specs {
+                ok &= report_errors(build(spec, model.clone(), locked, force));
+            }
+            ok
+        }
     };
     if ok {
         ExitCode::SUCCESS
@@ -96,15 +115,16 @@ fn print_failure(f: &Failure, spec: &Path, code: &Path) {
     eprintln!("{} failed: {}", f.gate, f.message);
 }
 
-fn test(path: &Path, code_path: &Path) -> Result<bool, String> {
+fn test(path: &Path, code_path: Option<PathBuf>) -> Result<bool, String> {
     let Some((_, spec)) = load(path) else {
         return Ok(false);
     };
-    let code = std::fs::read_to_string(code_path)
+    let code_path = code_path.unwrap_or_else(|| fel_spec::module_path(path, &spec));
+    let code = std::fs::read_to_string(&code_path)
         .map_err(|e| format!("cannot read {}: {e}", code_path.display()))?;
     let report = workspace(path)?.verify(&spec, &code)?;
     for f in &report.failures {
-        print_failure(f, path, code_path);
+        print_failure(f, path, &code_path);
     }
     if report.passed() {
         println!("{}: passed", code_path.display());
@@ -112,7 +132,7 @@ fn test(path: &Path, code_path: &Path) -> Result<bool, String> {
     Ok(report.passed())
 }
 
-fn build(path: &Path, model: String) -> Result<bool, String> {
+fn build(path: &Path, model: Option<String>, locked: bool, force: bool) -> Result<bool, String> {
     let Some((source, spec)) = load(path) else {
         return Ok(false);
     };
@@ -127,8 +147,14 @@ fn build(path: &Path, model: String) -> Result<bool, String> {
         provider: &provider,
         model,
         workspace,
+        locked,
+        force,
     };
     match builder.build(path, &source, &spec)? {
+        Outcome::UpToDate { path } => {
+            println!("{}: up to date", path.display());
+            Ok(true)
+        }
         Outcome::Built { path, model } => {
             println!("{}: built with {model}", path.display());
             Ok(true)

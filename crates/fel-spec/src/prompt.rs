@@ -1,5 +1,6 @@
+use crate::lock::sha256;
 use crate::rules::{MACROS, STD_MODULES};
-use crate::signature::Signature;
+use crate::signature::{Signature, Ty};
 
 pub(crate) fn system() -> String {
     format!(
@@ -25,4 +26,14 @@ pub(crate) fn first(source: &str, sig: &Signature) -> String {
         sig.rust(),
         source.trim()
     )
+}
+
+/// Changes whenever the wording of the prompts does.
+pub(crate) fn version() -> String {
+    let sig = Signature {
+        name: "f".into(),
+        params: Vec::new(),
+        ret: Ty::INT,
+    };
+    sha256(&[system(), first("", &sig)].concat())
 }

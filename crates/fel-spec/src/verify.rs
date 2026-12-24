@@ -126,9 +126,22 @@ impl Workspace {
         }
 
         // One run at a time: they share a crate and a target directory.
-        let lock = File::create(self.dir.join("lock")).map_err(|e| e.to_string())?;
-        lock.lock().map_err(|e| e.to_string())?;
+        self.exclusive("gates", || self.run_gates(spec, code, report))
+    }
 
+    /// Runs `work` while no other process holds the same lock.
+    pub(crate) fn exclusive<T>(
+        &self,
+        name: &str,
+        work: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        let path = self.dir.join(format!("{name}.lock"));
+        let guard = File::create(path).map_err(|e| e.to_string())?;
+        guard.lock().map_err(|e| e.to_string())?;
+        work()
+    }
+
+    fn run_gates(&self, spec: &Spec, code: &str, mut report: Report) -> Result<Report, String> {
         let krate = self.dir.join("crate");
         let write = |name: &str, text: &str| {
             write_if_changed(&krate.join(name), text)

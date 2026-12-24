@@ -6,6 +6,7 @@
 mod build;
 mod expr;
 mod harness;
+mod lock;
 mod parse;
 mod process;
 mod prompt;
@@ -14,8 +15,9 @@ mod rules;
 mod signature;
 mod verify;
 
-pub use build::{output_path, Builder, Outcome};
+pub use build::{module_path, Builder, Outcome};
 pub use expr::Node;
+pub use lock::{Entry, Lock};
 pub use parse::parse;
 pub use provider::{ClaudeCli, Generation, Provider, Request};
 pub use signature::{Param, Scalar, Signature, Ty};

@@ -49,6 +49,10 @@ fel spec check examples/specs/slugify.md
 
 # Check a Rust module against a spec (needs cargo, rustfmt and clippy)
 fel spec test examples/specs/slugify.md --code slugify.rs
+
+# Generate the module with the local Claude CLI, only if the spec changed
+fel spec build examples/specs/slugify.md
+fel spec build --locked examples/specs/slugify.md   # for CI: never calls a model
 ```
 
 ## Crate Layout
@@ -63,7 +67,7 @@ fel spec test examples/specs/slugify.md --code slugify.rs
 | `fel-compiler` | AST to LLVM IR / native object via inkwell |
 | `fel-interp` | Tree-walking interpreter |
 | `fel-lsp` | Language server (diagnostics, hover, completion, go-to-definition, document symbols, signature help) |
-| `fel-spec` | Spec-as-source: reads spec files and checks code against them (experimental) |
+| `fel-spec` | Spec-as-source: reads spec files, generates modules and checks them (experimental) |
 | `fel-cli` | `fel` binary — wires up run / compile / lsp / spec |
 
 ## Language
