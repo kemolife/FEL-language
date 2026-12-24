@@ -5,6 +5,8 @@ use std::path::PathBuf;
 const SLUGIFY: &str = include_str!("modules/slugify.rs");
 const SPEC: &str = include_str!("../../../examples/specs/slugify.md");
 
+const BAD: &str = "pub fn slugify(input: &str) -> String {\n    input.to_string()\n}\n";
+
 /// Answers from a list and records the prompts.
 struct Fake {
     answers: RefCell<Vec<Result<String, String>>>,
@@ -48,6 +50,7 @@ fn builder(fake: &Fake) -> Builder<'_> {
         model: None,
         locked: false,
         force: false,
+        max_attempts: 3,
         // Shared, so that the tests reuse one compiled crate.
         workspace: Workspace::new(concat!(env!("CARGO_TARGET_TMPDIR"), "/fel-build")).unwrap(),
     }
@@ -72,14 +75,16 @@ fn good_code_is_written() {
 #[test]
 fn rejected_code_is_not_written() {
     let dir = directory("rejected");
-    let fake = Fake::new(&["pub fn slugify(input: &str) -> String {\n    input.to_string()\n}\n"]);
-    let outcome = builder(&fake)
+    let fake = Fake::new(&[BAD]);
+    let mut b = builder(&fake);
+    b.max_attempts = 1;
+    let outcome = b
         .build(&dir.join("slugify.md"), SPEC, &parse(SPEC).unwrap())
         .unwrap();
-    let Outcome::Rejected(report) = outcome else {
+    let Outcome::Rejected { attempts, .. } = outcome else {
         panic!("{outcome:?}");
     };
-    assert_eq!(report.failures[0].gate, Gate::Tests);
+    assert_eq!(attempts[0].failures[0].gate, Gate::Tests);
     assert!(!dir.join("generated").exists());
 }
 
@@ -197,4 +202,61 @@ fn two_specs_cannot_share_a_function() {
     )
     .unwrap_err();
     assert!(e.contains("already generated from slugify.md"), "{e}");
+}
+
+#[test]
+fn second_attempt_sees_the_first_one() {
+    let path = directory("repair").join("slugify.md");
+    let fake = Fake::new(&[BAD, SLUGIFY]);
+    let outcome = run(&builder(&fake), &path, SPEC).unwrap();
+    assert!(matches!(outcome, Outcome::Built { attempts: 2, .. }));
+    let prompt = &fake.prompts.borrow()[1];
+    assert!(prompt.contains("input.to_string()"), "{prompt}");
+    assert!(prompt.contains(r#"(`slugify("!!!") == ""`)"#), "{prompt}");
+}
+
+#[test]
+fn a_failed_rebuild_changes_nothing_and_keeps_a_log() {
+    let (path, module) = built("limit");
+    let lock = path.with_file_name("fel-spec.lock");
+    let read = || {
+        (
+            std::fs::read(&module).unwrap(),
+            std::fs::read(&lock).unwrap(),
+        )
+    };
+    let before = read();
+    let contradiction = SPEC.replace(
+        "- slugify(\"\") == \"\"",
+        "- slugify(\"\") == \"\"\n- slugify(\"\") == \"a\"",
+    );
+    let worse = BAD.replace("to_string", "to_uppercase");
+    let fake = Fake::new(&[BAD, &worse, SLUGIFY]);
+    let mut b = builder(&fake);
+    // Its own workspace: other tests also write a log for `slugify`.
+    b.workspace = Workspace::new(path.with_file_name(".fel")).unwrap();
+    let outcome = run(&b, &path, &contradiction).unwrap();
+    let Outcome::Rejected {
+        attempts,
+        repeated,
+        log,
+    } = outcome
+    else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!((attempts.len(), repeated), (3, false));
+    assert_eq!(read(), before);
+    assert!(fake.prompts.borrow()[2].contains("Do not bring these back"));
+    for (n, text) in [(1, "to_string"), (2, "to_uppercase"), (3, "pending_hyphen")] {
+        let attempt = std::fs::read_to_string(log.join(format!("{n}.json"))).unwrap();
+        assert!(attempt.contains(text) && attempt.contains("\"spec_line\""));
+    }
+}
+
+#[test]
+fn repeated_code_stops_the_build_early() {
+    let path = directory("repeated").join("slugify.md");
+    let fake = Fake::new(&[BAD, BAD]);
+    let outcome = run(&builder(&fake), &path, SPEC).unwrap();
+    assert!(matches!(outcome, Outcome::Rejected { repeated: true, .. }));
 }

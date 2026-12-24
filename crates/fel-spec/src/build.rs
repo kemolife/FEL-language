@@ -1,7 +1,8 @@
 use crate::lock::{sha256, Entry, Lock};
 use crate::provider::{Provider, Request};
-use crate::verify::{Report, Workspace};
+use crate::verify::{Place, Report, Workspace};
 use crate::{prompt, Spec};
+use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -17,6 +18,8 @@ pub struct Builder<'a> {
     pub locked: bool,
     /// Generate again even if nothing changed, and overwrite edited files.
     pub force: bool,
+    /// How many times to ask the model, at least once.
+    pub max_attempts: usize,
 }
 
 #[derive(Debug)]
@@ -27,9 +30,16 @@ pub enum Outcome {
     Built {
         path: PathBuf,
         model: String,
+        attempts: usize,
     },
-    /// The code did not pass the gates. Nothing was written.
-    Rejected(Report),
+    /// No attempt passed the gates. The previous module and lock entry are unchanged.
+    Rejected {
+        attempts: Vec<Report>,
+        /// The model returned code that had already failed.
+        repeated: bool,
+        /// The directory with the attempts.
+        log: PathBuf,
+    },
 }
 
 /// The files that belong to one spec.
@@ -94,15 +104,29 @@ impl Builder<'_> {
             .clone()
             .or_else(|| entry.as_ref().map(|e| e.model.clone()))
             .unwrap_or_else(|| DEFAULT_MODEL.to_string());
-        let answer = self.provider.generate(&Request {
-            system: &prompt::system(),
-            prompt: &prompt::first(source, &spec.signature),
-            model: &model,
-        })?;
-        let report = self.workspace.verify(spec, &answer.code)?;
-        if !report.passed() {
-            return Ok(Outcome::Rejected(report));
-        }
+        let log = AttemptLog::new(self.workspace.dir(), name)?;
+        let mut attempts: Vec<Report> = Vec::new();
+        let (report, answered_by) = loop {
+            let answer = self.provider.generate(&Request {
+                system: &prompt::system(),
+                prompt: &prompt::repair(source, spec, &attempts),
+                model: &model,
+            })?;
+            let report = self.workspace.verify(spec, &answer.code)?;
+            log.write(attempts.len() + 1, &answer.model, &report)?;
+            if report.passed() {
+                break (report, answer.model);
+            }
+            let repeated = attempts.iter().any(|a| a.code == report.code);
+            attempts.push(report);
+            if repeated || attempts.len() >= self.max_attempts {
+                return Ok(Outcome::Rejected {
+                    attempts,
+                    repeated,
+                    log: log.dir,
+                });
+            }
+        };
         let text = with_header(&files.spec_name, &report.code);
         let requested_model = match (&self.model, entry) {
             (None, Some(e)) => e.requested_model,
@@ -114,7 +138,7 @@ impl Builder<'_> {
             prompt_sha256: prompt::version(),
             target: TARGET.to_string(),
             requested_model,
-            model: answer.model.clone(),
+            model: answered_by.clone(),
             code_sha256: sha256(&text),
         };
         write_file(&files.module, &text)?;
@@ -125,7 +149,8 @@ impl Builder<'_> {
         })?;
         Ok(Outcome::Built {
             path: files.module,
-            model: answer.model,
+            model: answered_by,
+            attempts: attempts.len() + 1,
         })
     }
 
@@ -157,6 +182,54 @@ impl Builder<'_> {
         } else {
             None
         }
+    }
+}
+
+/// Saves every attempt of the last build of a spec, for reading later.
+struct AttemptLog {
+    dir: PathBuf,
+}
+
+impl AttemptLog {
+    fn new(workspace: &Path, name: &str) -> Result<Self, String> {
+        let dir = workspace.join("attempts").join(name);
+        match fs::remove_dir_all(&dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("cannot clear {}: {e}", dir.display()))
+            }
+            _ => Ok(AttemptLog { dir }),
+        }
+    }
+
+    fn write(&self, number: usize, model: &str, report: &Report) -> Result<(), String> {
+        let failures: Vec<_> = report
+            .failures
+            .iter()
+            .map(|f| {
+                let (spec_line, module_line) = match f.place {
+                    Place::Spec(n) => (Some(n), None),
+                    Place::Module(n) => (None, Some(n)),
+                    Place::Unknown => (None, None),
+                };
+                json!({
+                    "gate": f.gate.to_string(),
+                    "spec_line": spec_line,
+                    "module_line": module_line,
+                    "message": f.message,
+                })
+            })
+            .collect();
+        let attempt = json!({
+            "attempt": number,
+            "model": model,
+            "passed": report.passed(),
+            "failures": failures,
+            "code": report.code,
+        });
+        write_file(
+            &self.dir.join(format!("{number}.json")),
+            &format!("{attempt:#}\n"),
+        )
     }
 }
 

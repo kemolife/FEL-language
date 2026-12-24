@@ -23,6 +23,15 @@ to a newer model. Later builds of that spec ask for the same ID. Pass
 `fel` does not overwrite a generated file that was edited by hand unless you pass
 `--force`.
 
+## When an attempt fails
+
+`fel` sends the failed module and its errors back to the model, up to three
+attempts in total (`--attempts` changes that). It stops early if the model returns
+code that has already failed. If no attempt passes, the previous module and lock
+entry stay as they were.
+
+`.fel/attempts/NAME/` holds the code and errors of every attempt of the last build.
+
 ## In CI
 
 ~~~bash

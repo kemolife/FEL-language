@@ -31,6 +31,9 @@ pub enum SpecCmd {
         /// Generate again even if nothing changed, and overwrite edited files.
         #[arg(long)]
         force: bool,
+        /// How many times to ask the model before giving up.
+        #[arg(long, default_value_t = 3, value_parser = clap::value_parser!(u8).range(1..=10))]
+        attempts: u8,
     },
 }
 
@@ -43,10 +46,18 @@ pub fn run(cmd: SpecCmd) -> ExitCode {
             model,
             locked,
             force,
+            attempts,
         } => {
             let mut ok = true;
             for spec in &specs {
-                ok &= report_errors(build(spec, model.clone(), locked, force));
+                ok &= report_errors(build(spec, |provider, workspace| Builder {
+                    provider,
+                    model: model.clone(),
+                    workspace,
+                    locked,
+                    force,
+                    max_attempts: attempts.into(),
+                }));
             }
             ok
         }
@@ -132,7 +143,10 @@ fn test(path: &Path, code_path: Option<PathBuf>) -> Result<bool, String> {
     Ok(report.passed())
 }
 
-fn build(path: &Path, model: Option<String>, locked: bool, force: bool) -> Result<bool, String> {
+fn build(
+    path: &Path,
+    builder: impl for<'a> Fn(&'a ClaudeCli, Workspace) -> Builder<'a>,
+) -> Result<bool, String> {
     let Some((source, spec)) = load(path) else {
         return Ok(false);
     };
@@ -143,27 +157,42 @@ fn build(path: &Path, model: Option<String>, locked: bool, force: bool) -> Resul
         timeout: Duration::from_secs(300),
         dir: workspace.model_dir()?,
     };
-    let builder = Builder {
-        provider: &provider,
-        model,
-        workspace,
-        locked,
-        force,
-    };
-    match builder.build(path, &source, &spec)? {
+    match builder(&provider, workspace).build(path, &source, &spec)? {
         Outcome::UpToDate { path } => {
             println!("{}: up to date", path.display());
             Ok(true)
         }
-        Outcome::Built { path, model } => {
-            println!("{}: built with {model}", path.display());
+        Outcome::Built {
+            path,
+            model,
+            attempts,
+        } => {
+            println!(
+                "{}: built with {model} (attempts: {attempts})",
+                path.display()
+            );
             Ok(true)
         }
-        Outcome::Rejected(report) => {
-            for f in &report.failures {
+        Outcome::Rejected {
+            attempts,
+            repeated,
+            log,
+        } => {
+            let last = attempts.last().map_or(&[][..], |a| &a.failures);
+            for f in last {
                 print_failure(f, path, Path::new("generated code"));
             }
-            eprintln!("nothing was written");
+            let why = if repeated {
+                "the model repeated code that had already failed"
+            } else {
+                "no attempt passed"
+            };
+            eprintln!(
+                "{}: {why} (attempts: {}); nothing was written. See {}",
+                path.display(),
+                attempts.len(),
+                log.display()
+            );
             Ok(false)
         }
     }
