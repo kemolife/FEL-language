@@ -1,11 +1,12 @@
 //! Runs a module through the gates: source rules, format, build, lint, tests.
 
+use crate::process::{self, Output};
 use crate::{harness, rules, Spec};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 const MANIFEST: &str = "\
 [package]
@@ -98,6 +99,13 @@ impl Workspace {
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// A directory for the files of a model call, outside any project settings.
+    pub fn model_dir(&self) -> Result<PathBuf, String> {
+        let dir = self.dir.join("model");
+        fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        Ok(dir)
     }
 
     /// Runs every gate. `Err` means that the gates could not run at all.
@@ -214,47 +222,10 @@ impl Workspace {
         Ok(failures)
     }
 
-    /// Runs a command with a time limit. `status` is `None` if it ran out of time.
     fn run(&self, mut cmd: Command, limit: Duration) -> Result<Output, String> {
-        let program = cmd.get_program().to_string_lossy().into_owned();
-        // Files, because a full pipe would block the child.
-        let (out, err) = (self.dir.join("stdout"), self.dir.join("stderr"));
-        let create = |p: &Path| File::create(p).map_err(|e| e.to_string());
-        let mut child = cmd
-            .current_dir(self.dir.join("crate"))
-            .stdin(Stdio::null())
-            .stdout(create(&out)?)
-            .stderr(create(&err)?)
-            .spawn()
-            .map_err(|e| format!("cannot run {program}: {e}"))?;
-        let start = Instant::now();
-        let status = loop {
-            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                break Some(status);
-            }
-            if start.elapsed() > limit {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        };
-        let read = |p: &Path| {
-            let bytes = fs::read(p).map_err(|e| e.to_string())?;
-            Ok::<_, String>(String::from_utf8_lossy(&bytes).into_owned())
-        };
-        Ok(Output {
-            status,
-            stdout: read(&out)?,
-            stderr: read(&err)?,
-        })
+        cmd.current_dir(self.dir.join("crate"));
+        process::run(&mut cmd, &self.dir, "", limit)
     }
-}
-
-struct Output {
-    status: Option<ExitStatus>,
-    stdout: String,
-    stderr: String,
 }
 
 fn unplaced(gate: Gate, message: String) -> Failure {

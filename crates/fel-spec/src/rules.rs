@@ -12,7 +12,7 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Expr, Ident, Item, Pat, Token, UseTree};
 
-const STD_MODULES: &[&str] = &[
+pub(crate) const STD_MODULES: &[&str] = &[
     "array",
     "ascii",
     "borrow",
@@ -43,7 +43,7 @@ const PRIMITIVES: &[&str] = &[
     "u32", "u64", "u128", "usize",
 ];
 
-const MACROS: &[&str] = &[
+pub(crate) const MACROS: &[&str] = &[
     "assert",
     "assert_eq",
     "assert_ne",

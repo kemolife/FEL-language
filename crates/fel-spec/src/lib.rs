@@ -3,15 +3,21 @@
 //!
 //! The format is documented in `docs/specs/format.md`.
 
+mod build;
 mod expr;
 mod harness;
 mod parse;
+mod process;
+mod prompt;
+mod provider;
 mod rules;
 mod signature;
 mod verify;
 
+pub use build::{output_path, Builder, Outcome};
 pub use expr::Node;
 pub use parse::parse;
+pub use provider::{ClaudeCli, Generation, Provider, Request};
 pub use signature::{Param, Scalar, Signature, Ty};
 pub use verify::{Failure, Gate, Place, Report, Workspace};
 
