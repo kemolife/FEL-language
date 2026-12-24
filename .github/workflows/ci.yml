@@ -67,6 +67,16 @@ jobs:
       - name: Test
         run: cargo test --workspace --exclude fel-compiler --no-default-features
 
+      # Neither command calls a model. After changing a spec or the prompt, run
+      # `fel spec build` on these files and commit the result.
+      - name: Check the sample modules
+        run: |
+          cargo build -p fel-cli --no-default-features
+          target/debug/fel spec build --locked examples/specs/{slugify,discount,split_bill}.md
+          for name in slugify discount split_bill; do
+            target/debug/fel spec test "examples/specs/$name.md"
+          done
+
   zed-extension:
     name: Zed extension (wasm)
     runs-on: ubuntu-latest
