@@ -17,4 +17,5 @@ fel-compiler = { path = "../fel-compiler", optional = true }
 fel-interp = { path = "../fel-interp" }
 fel-lsp = { path = "../fel-lsp" }
 fel-parser = { path = "../fel-parser" }
+fel-spec = { path = "../fel-spec" }
 clap = { version = "4", features = ["derive"] }

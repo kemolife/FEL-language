@@ -1,0 +1,11 @@
+[package]
+name = "fel-spec"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+fel-ast = { path = "../fel-ast" }
+fel-lexer = { path = "../fel-lexer" }
+fel-parser = { path = "../fel-parser" }
+fel-token = { path = "../fel-token" }
+syn = { version = "3", features = ["full", "visit"] }

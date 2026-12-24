@@ -30,7 +30,7 @@ The `LLVM_SYS_191_PREFIX` variable must be set whenever you build `fel-compiler`
 
 ## CLI Usage
 
-The `fel` binary (from `crates/fel-cli`) has three subcommands:
+The `fel` binary (from `crates/fel-cli`) has these subcommands:
 
 ```bash
 # Run a .fel file with the tree-walking interpreter (full language, incl. generators)
@@ -43,6 +43,9 @@ fel compile --emit-llvm examples/compile_demo.fel  # print LLVM IR instead
 
 # Start the language server (LSP over stdio, for editors)
 fel lsp
+
+# Validate a spec file (experimental, see docs/specs/format.md)
+fel spec check examples/specs/slugify.md
 ```
 
 ## Crate Layout
@@ -57,7 +60,8 @@ fel lsp
 | `fel-compiler` | AST to LLVM IR / native object via inkwell |
 | `fel-interp` | Tree-walking interpreter |
 | `fel-lsp` | Language server (diagnostics, hover, completion, go-to-definition, document symbols, signature help) |
-| `fel-cli` | `fel` binary — wires up run / compile / lsp |
+| `fel-spec` | Spec-as-source: reads spec files (experimental) |
+| `fel-cli` | `fel` binary — wires up run / compile / lsp / spec |
 
 ## Language
 

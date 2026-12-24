@@ -44,3 +44,21 @@ fn compile_names_the_missing_feature() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("`native` feature"));
 }
+
+#[test]
+fn spec_check_reports_file_line_and_column() {
+    let out = fel(&["spec", "check", "examples/specs/slugify.md"]);
+    assert!(out.status.success());
+
+    let bad = std::env::temp_dir().join(format!("fel-bad-spec-{}.md", std::process::id()));
+    std::fs::write(
+        &bad,
+        "# f\n\nf(a: Int) -> Int\n\nText.\n\n## Examples\n\n- f() == 1\n",
+    )
+    .unwrap();
+    let out = fel(&["spec", "check", bad.to_str().unwrap()]);
+    std::fs::remove_file(&bad).unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(err.contains(&format!("{}:9:3: ", bad.display())), "{err}");
+}

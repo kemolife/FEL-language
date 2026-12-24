@@ -1,3 +1,5 @@
+mod spec;
+
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -23,6 +25,11 @@ enum Cmd {
     Run { file: PathBuf },
     /// Run the FEL language server over stdio.
     Lsp,
+    /// Work with spec files (see docs/specs/format.md).
+    Spec {
+        #[command(subcommand)]
+        cmd: spec::SpecCmd,
+    },
 }
 
 fn main() -> ExitCode {
@@ -50,6 +57,7 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Cmd::Spec { cmd } => spec::run(cmd),
         Cmd::Lsp => {
             let stdin = std::io::stdin();
             let stdout = std::io::stdout();

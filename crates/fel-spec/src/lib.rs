@@ -1,0 +1,43 @@
+//! Spec-as-source: a Markdown spec describes one pure function, and its examples
+//! and invariants become the tests that generated code must pass.
+//!
+//! The format is documented in `docs/specs/format.md`.
+
+mod expr;
+mod parse;
+mod signature;
+
+pub use expr::Node;
+pub use parse::parse;
+pub use signature::{Param, Scalar, Signature, Ty};
+
+/// A problem in a spec file. `line` and `col` are 1-based; `col` counts characters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub line: usize,
+    pub col: usize,
+    pub message: String,
+}
+
+impl std::fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}: {}", self.line, self.col, self.message)
+    }
+}
+
+/// One example or invariant. Examples have no `vars`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Check {
+    pub line: usize,
+    pub source: String,
+    pub vars: Vec<Param>,
+    pub expr: Node,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Spec {
+    pub signature: Signature,
+    pub prose: String,
+    pub examples: Vec<Check>,
+    pub invariants: Vec<Check>,
+}
