@@ -11,6 +11,7 @@ members = [
     "crates/fel-lsp",
     "crates/fel-interp",
     "crates/fel-spec",
+    "crates/fel-feature",
 ]
 
 [workspace.package]

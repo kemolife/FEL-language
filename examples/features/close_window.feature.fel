@@ -1,0 +1,36 @@
+feature close_window
+  "What happens when the user closes the window of a database client."
+
+given connections: none | open
+given unsaved_changes: yes | no
+given restore: idle | running
+
+decide action: quit | ask_first | show_start_screen | keep_open
+
+rule nothing_open
+  when connections is none
+  then quit
+  because "The start screen is the last screen, so closing it quits."
+
+rule restoring
+  when connections is open and restore is running
+  then keep_open
+  because "Stopping a restore halfway can leave a broken database."
+
+rule unsaved
+  when connections is open and restore is idle and unsaved_changes is yes
+  then ask_first
+  because "Edits must not disappear without a question."
+
+rule all_saved
+  when connections is open and restore is idle and unsaved_changes is no
+  then show_start_screen
+  because "No connection may stay open in a hidden window."
+
+case "Closing the start screen" when connections is none then quit
+
+never "unsaved edits disappear without a question"
+  when connections is open and unsaved_changes is yes and action is quit or show_start_screen
+
+never "a restore is stopped halfway"
+  when connections is open and restore is running and action is not keep_open

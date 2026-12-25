@@ -53,6 +53,10 @@ fel spec test examples/specs/slugify.md --code slugify.rs
 # Generate the module with the local Claude CLI, only if the spec changed
 fel spec build examples/specs/slugify.md
 fel spec build --locked examples/specs/slugify.md   # for CI: never calls a model
+
+# Check rules for gaps and contradictions, compile them to Rust (prototype, see docs/features.md)
+fel feature check examples/features/cancel_booking.feature.fel
+fel feature build examples/features/cancel_booking.feature.fel -o cancel_booking.rs
 ```
 
 ## Crate Layout

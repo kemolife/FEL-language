@@ -1,3 +1,4 @@
+mod feature;
 mod spec;
 
 use clap::{Parser, Subcommand};
@@ -30,6 +31,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: spec::SpecCmd,
     },
+    /// Work with features written as rules (see docs/features.md).
+    Feature {
+        #[command(subcommand)]
+        cmd: feature::FeatureCmd,
+    },
 }
 
 fn main() -> ExitCode {
@@ -58,6 +64,7 @@ fn main() -> ExitCode {
             }
         }
         Cmd::Spec { cmd } => spec::run(cmd),
+        Cmd::Feature { cmd } => feature::run(cmd),
         Cmd::Lsp => {
             let stdin = std::io::stdin();
             let stdout = std::io::stdout();
