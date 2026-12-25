@@ -1,7 +1,8 @@
 use crate::ast::*;
 use crate::table::{eval, find, needs, outcome, Outcome, Val};
 use crate::{
-    diff, load, load_with, load_words, rust, rust_words, typescript, typescript_words, Feature,
+    diff, load, load_with, load_words, markdown, markdown_words, rust, rust_words, typescript,
+    typescript_words, Feature,
 };
 use std::process::Command;
 
@@ -565,4 +566,42 @@ fn a_condition_can_list_options() {
     assert!(rules("a is x or w", rest)
         .unwrap_err()
         .contains("`a` is `x`, `y` or `z`"));
+}
+
+#[test]
+fn a_page_shows_rules_reasons_and_cases() {
+    let text = "feature f \"One | two <b>.\"\n\
+         given a: x | y | z \"Who asks\"\ngiven days: Int\n\
+         decide pay_back: Money \"What the guest gets\"\n\
+         rule late when days < 2 then 0.00 because \"Too | late\"\n\
+         rule in_time when days >= 2 then 5.50 because \"Ok\"\n\
+         rule best_client overrides late when a is x or y and (days is 1 or a is x) then 9.00 because \"<b>\"\n\
+         rule same overrides in_time, best_client when a is x and days >= 2 then 9.00 because \"x\"\n\
+         case \"a z in time\" when a is z, days is 3 then 5.50";
+    let f = load(text).unwrap();
+    assert_eq!(
+        markdown(&f, "f.feature.fel"),
+        "<!-- Compiled by `fel feature build` from f.feature.fel. Edit that file, not this page. -->\n\n\
+         # F\n\nOne \\| two &lt;b>.\n\n## What is known\n\n\
+         | Input | Values | Meaning |\n|---|---|---|\n\
+         | a | x, y, z | Who asks |\n| days | a whole number |  |\n\n\
+         ## Pay back\n\nWhat the guest gets\n\nPossible results: an amount.\n\n\
+         | Rule | When | Result | Why |\n|---|---|---|---|\n\
+         | Late | days <= 1 | 0.00 | Too \\| late |\n\
+         | In time | days >= 2 | 5.50 | Ok |\n\
+         | Best client (wins over: Late) | a is x or y and (days is 1 or a is x) | 9.00 | &lt;b> |\n\
+         | Same (wins over: In time, Best client) | a is x and days >= 2 | 9.00 | x |\n\n\
+         Confirmed cases:\n\n| Case | When | Result |\n|---|---|---|\n\
+         | a z in time | a is z, days is 3 | 5.50 |\n"
+    );
+    let words = load_words("words app \"Shared.\" type Place: here | there \"Where\"").unwrap();
+    assert!(markdown_words(&words, "app").ends_with("| Place | here, there | Where |\n"));
+}
+
+#[test]
+fn a_page_explains_shared_lists() {
+    let words = WORDS.replace("low | high", "low | high \"How much\"");
+    let own = SHARED.replace("after: Level", "after: Level \"Later\"");
+    let page = markdown(&shared(&own, &words).unwrap(), "f");
+    assert!(page.contains("| before | low, high | How much |\n| after | low, high | Later |"));
 }

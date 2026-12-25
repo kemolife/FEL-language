@@ -27,6 +27,8 @@ pub struct Words {
 #[derive(Debug, Clone)]
 pub struct List {
     pub name: String,
+    /// Empty if the file does not explain it. The same for inputs and decisions.
+    pub about: String,
     pub options: Vec<String>,
     pub line: usize,
 }
@@ -34,6 +36,7 @@ pub struct List {
 #[derive(Debug, Clone)]
 pub struct Input {
     pub name: String,
+    pub about: String,
     pub ty: Type,
     /// The name of a shared list, if the options come from one.
     pub list: Option<String>,
@@ -51,6 +54,7 @@ pub enum Type {
 #[derive(Debug, Clone)]
 pub struct Decision {
     pub name: String,
+    pub about: String,
     pub ty: Type,
     /// The name of a shared list, if the options come from one.
     pub list: Option<String>,

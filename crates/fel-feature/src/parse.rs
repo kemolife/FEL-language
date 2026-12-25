@@ -229,6 +229,24 @@ impl Parser {
         }
     }
 
+    /// The optional explanation after a type.
+    fn about(&mut self) -> Res<String> {
+        match self.cur() {
+            Tok::Str(_) => self.text("an explanation in quotes"),
+            _ => Ok(String::new()),
+        }
+    }
+
+    /// Without an explanation of its own, a name gets the one of its shared list.
+    fn about_or_list(&mut self, list: Option<&str>) -> Res<String> {
+        let own = self.about()?;
+        let shared = self.lists.iter().find(|l| Some(l.name.as_str()) == list);
+        Ok(match shared {
+            Some(l) if own.is_empty() => l.about.clone(),
+            _ => own,
+        })
+    }
+
     fn words(&mut self) -> Res<Words> {
         self.word("words")?;
         let mut w = Words {
@@ -248,8 +266,10 @@ impl Parser {
                 return self.expected("`:`");
             }
             let options = self.options()?;
+            let about = self.about()?;
             w.lists.push(List {
                 name,
+                about,
                 options,
                 line,
             });
@@ -283,8 +303,10 @@ impl Parser {
                 }
                 let name = self.name("the name of an input")?;
                 let (ty, list) = self.ty()?;
+                let about = self.about_or_list(list.as_deref())?;
                 f.inputs.push(Input {
                     name,
+                    about,
                     ty,
                     list,
                     line,
@@ -292,8 +314,10 @@ impl Parser {
             } else if self.eat_word("decide") {
                 let name = self.name("the name of the decision")?;
                 let (ty, list) = self.ty()?;
+                let about = self.about_or_list(list.as_deref())?;
                 f.decisions.push(Decision {
                     name,
+                    about,
                     ty,
                     list,
                     rules: Vec::new(),

@@ -4,6 +4,7 @@
 mod ast;
 mod check;
 mod diff;
+mod doc;
 mod parse;
 mod rust;
 mod table;
@@ -16,6 +17,7 @@ pub use ast::{
 };
 pub use check::check;
 pub use diff::diff;
+pub use doc::{markdown, markdown_words};
 pub use rust::{rust, rust_words};
 pub use ts::{typescript, typescript_words};
 

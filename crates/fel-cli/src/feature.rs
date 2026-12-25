@@ -11,7 +11,8 @@ pub enum FeatureCmd {
         #[arg(required = true)]
         files: Vec<PathBuf>,
     },
-    /// Compile a feature to a Rust module, or to TypeScript if `--out` ends in `.ts`. Never calls a model.
+    /// Compile a feature to a Rust module. `--out` with `.ts` gives TypeScript, with `.md` a page to read.
+    /// Never calls a model.
     Build {
         file: PathBuf,
         /// Defaults to the standard output.
@@ -102,29 +103,28 @@ fn check(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn compile(path: &Path, ts: bool) -> Result<String, String> {
+fn compile(path: &Path, target: &str) -> Result<String, String> {
     let source = name(path);
     if source.ends_with(WORDS) {
         let words = load_words(path)?;
-        return Ok(if ts {
-            fel_feature::typescript_words(&words, &source)
-        } else {
-            fel_feature::rust_words(&words, &source)
+        return Ok(match target {
+            "ts" => fel_feature::typescript_words(&words, &source),
+            "md" => fel_feature::markdown_words(&words, &source),
+            _ => fel_feature::rust_words(&words, &source),
         });
     }
     let feature = load(path)?;
-    if ts {
-        fel_feature::typescript(&feature, &source).map_err(|e| format!("{}: {e}", path.display()))
-    } else {
-        Ok(fel_feature::rust(&feature, &source))
+    match target {
+        "ts" => fel_feature::typescript(&feature, &source)
+            .map_err(|e| format!("{}: {e}", path.display())),
+        "md" => Ok(fel_feature::markdown(&feature, &source)),
+        _ => Ok(fel_feature::rust(&feature, &source)),
     }
 }
 
 fn build(path: &Path, out: Option<PathBuf>, check: bool) -> Result<(), String> {
-    let ts = out
-        .as_ref()
-        .is_some_and(|o| o.extension().is_some_and(|e| e == "ts"));
-    let code = compile(path, ts)?;
+    let target = out.as_ref().and_then(|o| o.extension()?.to_str());
+    let code = compile(path, target.unwrap_or("rs"))?;
     match out {
         None => print!("{code}"),
         Some(out) if check => {

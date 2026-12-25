@@ -130,6 +130,13 @@ fn feature_commands_check_build_and_compare() {
     assert!(fel(&["build", &window, "-o", &ts.display().to_string()])
         .status
         .success());
+    let page = dir.join("window.md").display().to_string();
+    assert!(fel(&["build", &window, "-o", &page]).status.success());
+    assert!(fel(&["build", &window, "-o", &page, "--check"])
+        .status
+        .success());
+    let text = std::fs::read_to_string(&page).unwrap();
+    assert!(text.contains("# Close window\n"), "{text}");
     let text = std::fs::read_to_string(&ts).unwrap();
     assert!(text.contains("export function action(input: ActionInput): Action"));
     std::fs::remove_dir_all(&dir).unwrap();

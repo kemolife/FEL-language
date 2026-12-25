@@ -28,7 +28,7 @@ Complete examples are in `examples/features`.
 | Command | What it does |
 |---|---|
 | `fel feature check FILE...` | Reports gaps, contradictions and wrong cases, also in `.words.fel` files |
-| `fel feature build FILE -o OUT` | Writes a Rust module, or TypeScript if `OUT` ends in `.ts` |
+| `fel feature build FILE -o OUT` | Writes a Rust module. `OUT` with `.ts` gives TypeScript, with `.md` a page to read |
 | `fel feature build FILE -o OUT --check` | Writes nothing, fails if `OUT` is out of date |
 | `fel feature diff OLD NEW` | Shows the cases that get another result, for two features or two folders |
 
@@ -42,6 +42,8 @@ Complete examples are in `examples/features`.
 - `rule a overrides b, c` lets `a` win when it applies together with `b` or `c`.
 - `case "title" when input is value, ... then value` is an example that a person has
   confirmed. It may leave out an input if the result is the same for all its values.
+- A text in quotes after a type explains the input, decision or list, as in
+  `given stay: Int "Nights"`. It is optional and appears on the page.
 - `//` starts a comment.
 
 A rule can ask about an earlier decision that has options, as in
@@ -89,6 +91,17 @@ features expect it in the same folder, so all of them have one `Environment` typ
 After a new option, every feature that uses the list is checked again. A rule such as
 `when environment is not prod` also covers the new option, and then there is no gap to
 report. `fel feature diff` shows these results as `new case`, so review them there.
+
+## Pages for reading
+
+`fel feature build FILE -o PAGE.md` writes the inputs, rules, reasons and cases as
+tables, for people who do not read `.fel` files. The page is output, like the Rust
+module: edit the feature and build the page again. `--check` fails if someone edits the
+page itself.
+
+There is no way back from a page to a feature. Free text can have several meanings, so
+turning it into rules takes questions and a person who approves the result. That step
+is described in [vision.md](vision.md) and is not built yet.
 
 ## What the checker guarantees
 
