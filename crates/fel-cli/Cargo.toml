@@ -14,6 +14,7 @@ native = ["dep:fel-compiler"]
 
 [dependencies]
 fel-compiler = { path = "../fel-compiler", optional = true }
+fel-feature = { path = "../fel-feature" }
 fel-interp = { path = "../fel-interp" }
 fel-lsp = { path = "../fel-lsp" }
 fel-parser = { path = "../fel-parser" }

@@ -1,0 +1,53 @@
+feature cancel_booking
+  "How much a guest gets back when a hotel booking is cancelled."
+
+given price: Money
+given fee: Money
+given days_before: Int
+given client: standard | gold
+given cancelled_by: guest | hotel
+given stay: not_started | checked_in
+
+decide refund: Money
+
+rule early
+  when days_before >= 7
+  then price
+  because "With 7 days or more left, the guest gets the whole price back."
+
+rule late
+  when days_before from 2 to 6
+  then price / 2 rounded down
+  because "With 2 days or more left, the guest gets half back."
+
+rule too_late
+  when days_before < 2
+  then 0.00
+  because "After that nothing is returned."
+
+rule gold overrides late
+  when client is gold and days_before >= 2
+  then price
+  because "Gold clients get everything back with at least 2 days left."
+
+rule after_check_in overrides early, late, gold
+  when stay is checked_in
+  then 0.00
+  because "A guest who has checked in cannot cancel."
+
+rule hotel_cancels overrides early, late, too_late, gold, after_check_in
+  when cancelled_by is hotel
+  then price + fee
+  because "If the hotel cancels, the client gets everything back."
+
+case "Standard client, 6 days before"
+  when price is 100.01, fee is 10.00, days_before is 6, client is standard, cancelled_by is guest, stay is not_started
+  then 50.00
+
+case "Gold client, 2 days before"
+  when price is 100.00, fee is 10.00, days_before is 2, client is gold, cancelled_by is guest, stay is not_started
+  then 100.00
+
+case "The hotel cancels, on any day and for any client"
+  when price is 100.00, fee is 10.00, cancelled_by is hotel
+  then 110.00

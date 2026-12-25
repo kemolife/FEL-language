@@ -98,3 +98,109 @@ fn run_reports_an_unterminated_string() {
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(err.contains("unterminated string (line 2)"), "{err}");
 }
+
+#[test]
+fn feature_commands_check_build_and_compare() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/features");
+    let booking = format!("{root}/cancel_booking.feature.fel");
+    let window = format!("{root}/close_window.feature.fel");
+    let fel = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_fel"))
+            .arg("feature")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    assert!(fel(&["check", &booking, &window]).status.success());
+    let built = fel(&["build", &booking]);
+    assert!(String::from_utf8_lossy(&built.stdout).contains("pub fn refund(&self) -> i64"));
+    let dir = std::env::temp_dir().join(format!("fel-cli-build-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("window.rs").display().to_string();
+    let checked = |file: &str| {
+        fel(&["build", file, "-o", &out, "--check"])
+            .status
+            .success()
+    };
+    assert!(!checked(&window), "there is no Rust file yet");
+    assert!(fel(&["build", &window, "-o", &out]).status.success());
+    assert!(checked(&window));
+    assert!(!checked(&booking), "the file holds another feature");
+    let ts = dir.join("window.ts");
+    assert!(fel(&["build", &window, "-o", &ts.display().to_string()])
+        .status
+        .success());
+    let text = std::fs::read_to_string(&ts).unwrap();
+    assert!(text.contains("export function action(input: ActionInput): Action"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let same = fel(&["diff", &window, &window]);
+    assert_eq!(same.stdout, b"no change in behavior\n");
+    let failed = fel(&["check", &format!("{root}/missing.fel"), &window]);
+    assert!(!failed.status.success());
+}
+
+#[test]
+fn features_find_shared_lists_and_folders_are_compared() {
+    let dir = std::env::temp_dir().join(format!("fel-cli-words-{}", std::process::id()));
+    let (old, new) = (dir.join("old"), dir.join("new"));
+    let words = "words app \"Shared.\"\ntype Place: here | there\n";
+    let feature = "feature go \"g\"\nuse app\ngiven place: Place\ndecide walk: yes | no\n\
+         rule near when place is here then no because \"1\"\n\
+         rule far when place is not here then yes because \"2\"\n";
+    for d in [&old, &new] {
+        std::fs::create_dir_all(d).unwrap();
+        std::fs::write(d.join("app.words.fel"), words).unwrap();
+        std::fs::write(d.join("go.feature.fel"), feature).unwrap();
+    }
+    let fel = |args: &[&std::path::Path]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_fel"))
+            .arg("feature")
+            .args(args)
+            .output()
+            .unwrap();
+        (
+            out.status.success(),
+            String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap(),
+        )
+    };
+    let (check, build, diff) = ("check".as_ref(), "build".as_ref(), "diff".as_ref());
+    let (go, app) = (new.join("go.feature.fel"), new.join("app.words.fel"));
+    let checked = fel(&[check, &app, &go]);
+    assert!(
+        checked.0 && checked.1.contains("ok (1 lists)"),
+        "{}",
+        checked.1
+    );
+    assert!(fel(&[build, &app]).1.contains("pub enum Place {"));
+    assert!(fel(&[build, &go])
+        .1
+        .contains("pub use super::app::{Place};"));
+    assert_eq!(fel(&[diff, &old, &new]).1, "no change in behavior\n");
+
+    std::fs::write(&app, words.replace("there", "there | away")).unwrap();
+    std::fs::write(
+        &go,
+        feature.replace("is not here then yes", "is there then yes"),
+    )
+    .unwrap();
+    let gap = fel(&[check, &go]);
+    assert!(!gap.0 && gap.1.contains("when place is away"), "{}", gap.1);
+
+    std::fs::write(&go, feature.replace("then no", "then yes")).unwrap();
+    std::fs::write(new.join("more.feature.fel"), feature).unwrap();
+    assert_eq!(
+        fel(&[diff, &old, &new]).1,
+        "go.feature.fel:\n  new option `away` of `place`\n  walk: no -> yes\n      \
+         when place is here\n  walk: new case -> yes\n      when place is away\nmore.feature.fel: new feature\n"
+    );
+    std::fs::write(&app, words.replace("words app", "words other")).unwrap();
+    let wrong = fel(&[check, &go]);
+    assert!(
+        !wrong.0 && wrong.1.contains("`other.words.fel`"),
+        "{}",
+        wrong.1
+    );
+    std::fs::remove_file(&app).unwrap();
+    assert!(fel(&[check, &go]).1.contains("cannot use `app`"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
