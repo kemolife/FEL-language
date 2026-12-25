@@ -13,7 +13,7 @@ mod tests;
 mod ts;
 
 pub use ast::{
-    Case, Cond, Decision, Expr, Feature, Input, List, Lit, Round, Rule, Type, Used, Words,
+    Case, Cond, Decision, Expr, Feature, Input, List, Lit, Never, Round, Rule, Type, Used, Words,
 };
 pub use check::check;
 pub use diff::diff;

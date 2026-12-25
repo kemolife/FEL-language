@@ -28,3 +28,9 @@ rule all_saved
   because "No connection may stay open in a hidden window."
 
 case "Closing the start screen" when connections is none then quit
+
+never "unsaved edits disappear without a question"
+  when connections is open and unsaved_changes is yes and action is quit or show_start_screen
+
+never "a restore is stopped halfway"
+  when connections is open and restore is running and action is not keep_open

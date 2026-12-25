@@ -1,6 +1,7 @@
 //! What a change of the rules does, as cases instead of lines.
 
 use crate::ast::*;
+use crate::doc::cond;
 use crate::table::{axes, find, outcome, reach, sample, summary, text, Outcome, Val};
 
 /// Lines that describe every case with a new result. Empty if behavior is the same.
@@ -69,6 +70,25 @@ pub fn diff(old: &Feature, new: &Feature) -> Result<Vec<String>, String> {
         });
         for (when, (a, b)) in changes {
             out.push(format!("{}: {a} -> {b}\n    when {when}", before.name));
+        }
+    }
+    // without these lines a review would miss that a promise is gone
+    let same = |n: &Never, all: &[Never]| all.iter().find(|o| o.title == n.title).cloned();
+    for n in &old.nevers {
+        match same(n, &new.nevers) {
+            None => out.push(format!("removed never \"{}\"", n.title)),
+            Some(o) if cond(&o.when) != cond(&n.when) => out.push(format!(
+                "never \"{}\": when {} -> when {}",
+                n.title,
+                cond(&n.when),
+                cond(&o.when)
+            )),
+            Some(_) => {}
+        }
+    }
+    for n in &new.nevers {
+        if same(n, &old.nevers).is_none() {
+            out.push(format!("new never \"{}\"", n.title));
         }
     }
     Ok(out)

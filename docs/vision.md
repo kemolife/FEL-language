@@ -92,7 +92,7 @@ verified language could later be a target that `fel spec` generates.
 | P3 | Examples are exact, but written in FEL | Plain-language input and a table of cases to approve |
 | P4 | `fel feature check` finds every gap and contradiction between exact rules | Questions about unclear text, before it becomes rules |
 | P5 | A feature has several decisions, and features share lists | Features that use each other's decisions |
-| P6 | Invariants cover one function | Rules across functions, such as allowed state changes |
+| P6 | `never` covers the decisions of one feature | Rules across features, such as allowed state changes |
 | P7 | `fel feature diff` shows the cases with a new result | Effects on other features |
 
 The part that is built turns an exact spec into checked code. Most of the problems

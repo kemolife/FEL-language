@@ -99,7 +99,11 @@ fn check(path: &Path) -> Result<(), String> {
     let f = load(path)?;
     let rules: usize = f.decisions.iter().map(|d| d.rules.len()).sum();
     let cases: usize = f.decisions.iter().map(|d| d.cases.len()).sum();
-    println!("{}: ok ({rules} rules, {cases} cases)", path.display());
+    println!(
+        "{}: ok ({rules} rules, {cases} cases, {} nevers)",
+        path.display(),
+        f.nevers.len()
+    );
     Ok(())
 }
 

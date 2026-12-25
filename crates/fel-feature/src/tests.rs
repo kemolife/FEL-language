@@ -605,3 +605,84 @@ fn a_page_explains_shared_lists() {
     let page = markdown(&shared(&own, &words).unwrap(), "f");
     assert!(page.contains("| before | low, high | How much |\n| after | low, high | Later |"));
 }
+
+const DOOR: &str = "feature door \"f\"\n\
+    given card: valid | expired\ngiven time: Int\n\
+    decide open: yes | no\n\
+    rule expired when card is expired then no because \"x\"\n\
+    rule valid when card is valid then yes because \"x\"\n\
+    decide alarm: on | off\n\
+    rule night when time >= 22 then on because \"x\"\n\
+    rule day when time < 22 then off because \"x\"\n";
+
+#[test]
+fn a_never_that_happens_names_the_case_and_the_rules() {
+    let bad = format!("{DOOR}never \"opens at night\" when open is yes and time > 22");
+    assert_eq!(
+        problems(&bad),
+        [
+            "10: never \"opens at night\": but it happens\n  when card is valid, time >= 23\n    \
+          `open` is yes: the rule `valid` (line 6)"
+        ]
+    );
+    let two = format!("{DOOR}never \"opens with the alarm on\" when alarm is on and open is yes");
+    assert_eq!(
+        problems(&two),
+        [
+            "10: never \"opens with the alarm on\": but it happens\n  when card is valid, time >= 22\n    \
+          `open` is yes: the rule `valid` (line 6)\n    `alarm` is on: the rule `night` (line 8)"
+        ]
+    );
+    let good =
+        format!("{DOOR}never \"an expired card opens\" when card is expired and open is yes");
+    assert!(load(&good).is_ok());
+}
+
+#[test]
+fn a_never_that_checks_nothing_is_refused() {
+    let one = |never: &str| problems(&format!("{DOOR}never \"x\" when {never}")).join("\n");
+    assert!(one("open is yes and open is no").contains("contradicts itself"));
+    assert!(one("open is yes and time > 5 and time < 3").contains("contradicts itself"));
+    assert!(one("card is expired").contains("asks only about inputs"));
+    assert!(one("door is yes").contains("`door` is not a `given` input"));
+    assert!(one("open is maybe").contains("`open` is `yes` or `no`"));
+    let twice = "never \"x\" when open is yes and card is expired\n".repeat(2);
+    assert!(problems(&format!("{DOOR}{twice}"))[0].contains("there are two `never \"x\"`"));
+    // it does not count as a use of an input
+    let text = DOOR.replace("given time", "given vip: yes | no\ngiven time");
+    let text = format!("{text}never \"x\" when vip is no and card is expired and open is yes");
+    assert_eq!(problems(&text), ["3: no rule uses `vip`"]);
+    // a gap is reported once, not again for every `never`
+    let gap = DOOR.replace("time < 22", "time < 21");
+    let gap = format!("{gap}never \"x\" when alarm is on and open is yes and card is expired");
+    assert_eq!(
+        problems(&gap),
+        ["7: no rule decides `alarm`\n  when time is 21"]
+    );
+}
+
+#[test]
+fn a_page_and_a_diff_show_what_never_happens() {
+    let with = |never: &str| load(&format!("{DOOR}{never}")).unwrap();
+    let old = with("never \"an expired card opens\" when card is expired and open is yes");
+    let page = markdown(&old, "f");
+    assert!(page.contains("| an expired card opens | card is expired and open is yes |\n"));
+    assert_eq!(diff(&old, &old).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        diff(&old, &with("")).unwrap(),
+        ["removed never \"an expired card opens\""]
+    );
+    assert_eq!(
+        diff(&with(""), &old).unwrap(),
+        ["new never \"an expired card opens\""]
+    );
+    let weaker =
+        with("never \"an expired card opens\" when card is expired and time > 22 and open is yes");
+    assert_eq!(
+        diff(&old, &weaker).unwrap(),
+        [
+            "never \"an expired card opens\": when card is expired and open is yes -> \
+          when card is expired and time >= 23 and open is yes"
+        ]
+    );
+}

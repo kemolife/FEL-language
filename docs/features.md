@@ -27,7 +27,7 @@ Complete examples are in `examples/features`.
 
 | Command | What it does |
 |---|---|
-| `fel feature check FILE...` | Reports gaps, contradictions and wrong cases, also in `.words.fel` files |
+| `fel feature check FILE...` | Reports gaps, contradictions, wrong cases and broken `never`s, also in `.words.fel` files |
 | `fel feature build FILE -o OUT` | Writes a Rust module. `OUT` with `.ts` gives TypeScript, with `.md` a page to read |
 | `fel feature build FILE -o OUT --check` | Writes nothing, fails if `OUT` is out of date |
 | `fel feature diff OLD NEW` | Shows the cases that get another result, for two features or two folders |
@@ -42,6 +42,8 @@ Complete examples are in `examples/features`.
 - `rule a overrides b, c` lets `a` win when it applies together with `b` or `c`.
 - `case "title" when input is value, ... then value` is an example that a person has
   confirmed. It may leave out an input if the result is the same for all its values.
+- `never "title" when ...` names something that must not happen, whatever the rules are.
+  It belongs to the whole feature and can ask about inputs and decisions together.
 - A text in quotes after a type explains the input, decision or list, as in
   `given stay: Int "Nights"`. It is optional and appears on the page.
 - `//` starts a comment.
@@ -61,6 +63,24 @@ reports a gap until a rule covers the new one.
 
 Calculations use `+`, `-`, `*` and `/`. A division is always by a whole number and
 says `rounded down` or `rounded up`.
+
+## What must never happen
+
+A rule says how to decide. A `never` says what has to stay true when someone changes the
+rules:
+
+~~~text
+never "unsaved edits disappear without a question"
+  when connections is open and unsaved_changes is yes and action is quit or show_start_screen
+~~~
+
+`check` looks for a combination of inputs that makes the condition true. If there is one,
+it shows the inputs and the rules that lead there. A `never` has to ask about at least
+one decision. `check` refuses a condition that contradicts itself, because it could not
+fail.
+
+A `never` adds nothing to the compiled code. `fel feature diff` lists every `never` that
+was added, changed or removed.
 
 ## Shared lists
 
@@ -94,8 +114,8 @@ report. `fel feature diff` shows these results as `new case`, so review them the
 
 ## Pages for reading
 
-`fel feature build FILE -o PAGE.md` writes the inputs, rules, reasons and cases as
-tables, for people who do not read `.fel` files. The page is output, like the Rust
+`fel feature build FILE -o PAGE.md` writes the inputs, `never`s, rules, reasons and cases
+as tables, for people who do not read `.fel` files. The page is output, like the Rust
 module: edit the feature and build the page again. `--check` fails if someone edits the
 page itself.
 
@@ -118,7 +138,7 @@ gaps.
 
 The checker can only see what the file describes. If no input says that a restore is
 running, it cannot ask about it. It also cannot know whether a rule is what people
-wanted, so cases need a person to confirm them.
+wanted, so a person has to confirm the cases and the `never`s.
 
 ## Limits of the prototype
 
@@ -126,7 +146,8 @@ wanted, so cases need a person to confirm them.
 - There are no dates, texts, lists, optional values or records.
 - One file is one feature. Features can share lists, but cannot use each other's
   decisions.
-- A calculation cannot use the result of a decision.
+- A calculation or a condition cannot use a decision that is a number, so a `never`
+  cannot say that a refund is above the price.
 - A decision with more than 200,000 combinations is rejected.
 - Calculations that do not fit in 64 bits panic in the Rust module.
 - TypeScript modules support options only. `Int` and `Money` are refused, because a

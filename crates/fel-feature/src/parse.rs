@@ -13,6 +13,7 @@ const RESERVED: &[&str] = &[
     "because",
     "overrides",
     "case",
+    "never",
     "and",
     "or",
     "is",
@@ -285,6 +286,7 @@ impl Parser {
             words: None,
             inputs: Vec::new(),
             decisions: Vec::new(),
+            nevers: Vec::new(),
         };
         let line = self.line();
         if self.eat_word("use") {
@@ -336,10 +338,15 @@ impl Parser {
                     Some(d) => d.cases.push(case),
                     None => return err(line, "a case needs a `decide` before it"),
                 }
+            } else if self.eat_word("never") {
+                let title = self.text("a title in quotes")?;
+                self.word("when")?;
+                let when = self.or()?;
+                f.nevers.push(Never { title, when, line });
             } else if *self.cur() == Tok::End {
                 return Ok(f);
             } else {
-                return self.expected("`given`, `decide`, `rule` or `case`");
+                return self.expected("`given`, `decide`, `rule`, `case` or `never`");
             }
         }
     }

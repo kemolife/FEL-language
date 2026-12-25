@@ -10,6 +10,12 @@ pub fn markdown(f: &Feature, source: &str) -> String {
     for i in &f.inputs {
         row(&mut out, &[&i.name, &values(&i.ty), &i.about]);
     }
+    if !f.nevers.is_empty() {
+        out.push_str("\n## What never happens\n\n| Never | When |\n|---|---|\n");
+        for n in &f.nevers {
+            row(&mut out, &[&n.title, &cond(&n.when)]);
+        }
+    }
     for d in &f.decisions {
         let _ = writeln!(out, "\n## {}\n", title(&d.name));
         if !d.about.is_empty() {
@@ -104,7 +110,7 @@ fn lit(l: &Lit) -> String {
 }
 
 /// A condition as it is written in a feature.
-fn cond(c: &Cond) -> String {
+pub(crate) fn cond(c: &Cond) -> String {
     let side = |c: &Cond| match c {
         Cond::Or(..) if options(c).is_none() => format!("({})", cond(c)),
         _ => cond(c),

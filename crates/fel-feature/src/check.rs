@@ -3,8 +3,8 @@
 use crate::ast::*;
 use crate::rust::{input_name, type_name};
 use crate::table::{
-    axes, bits, each, eval, find, outcome, reach, sample, show, summary, text, val, Axis, Outcome,
-    Val,
+    asks_about, axes, bits, each, eval, find, holds, outcome, reach, sample, show, summary, text,
+    val, Axis, Outcome, Val,
 };
 use crate::Problem;
 use std::collections::BTreeSet;
@@ -52,6 +52,15 @@ pub fn check(mut f: Feature) -> Result<Feature, Vec<Problem>> {
         c.decision(d);
         c.decided.push((d.name.clone(), d.ty.clone()));
     }
+    // an input that only a `never` asks about still changes nothing
+    let used = c.used.clone();
+    for (i, n) in f.nevers.iter().enumerate() {
+        if f.nevers[..i].iter().any(|o| o.title == n.title) {
+            c.problem(n.line, format!("there are two `never \"{}\"`", n.title));
+        }
+        c.cond(n.line, &n.when);
+    }
+    c.used = used;
     if c.problems.is_empty() {
         for i in &f.inputs {
             if !c.used.contains(&i.name) {
@@ -70,6 +79,9 @@ pub fn check(mut f: Feature) -> Result<Feature, Vec<Problem>> {
             if c.problems.len() > before {
                 broken.insert(d.name.as_str());
             }
+        }
+        for n in &f.nevers {
+            c.never(&f.decisions, n, &broken);
         }
     }
     if c.problems.is_empty() {
@@ -173,7 +185,7 @@ impl Checker {
                 self.problem(
                     line,
                     format!(
-                        "a rule cannot ask about `{name}`: it is a number, not a list of options"
+                        "a condition cannot ask about `{name}`: it is a number, not a list of options"
                     ),
                 );
                 None
@@ -376,6 +388,90 @@ impl Checker {
             if let Err(m) = confirm(all, d, c, &axes) {
                 self.problem(c.line, format!("case \"{}\": {m}", c.title));
             }
+        }
+    }
+
+    /// Looks for a case that a `never` forbids.
+    fn never(&mut self, all: &[Decision], n: &Never, broken: &BTreeSet<&str>) {
+        // a decision that asks what the `never` asks, to look at the same inputs
+        let probe = Decision {
+            name: String::new(),
+            about: String::new(),
+            ty: Type::Int,
+            list: None,
+            rules: vec![Rule {
+                name: String::new(),
+                when: Some(n.when.clone()),
+                then: Expr::Lit(Lit::Int(0)),
+                because: String::new(),
+                overrides: Vec::new(),
+                line: n.line,
+            }],
+            cases: Vec::new(),
+            line: n.line,
+        };
+        let asked: Vec<&Decision> = all
+            .iter()
+            .filter(|d| asks_about(&n.when, &d.name))
+            .collect();
+        if asked.is_empty() {
+            let m =
+                "asks only about inputs, and rules cannot prevent an input: ask about a decision";
+            return self.problem(n.line, format!("never \"{}\": {m}", n.title));
+        }
+        let parts = reach(all, &probe);
+        if parts.iter().any(|d| broken.contains(d.name.as_str())) {
+            return;
+        }
+        // with decisions as free as inputs: a condition that fails even then checks nothing
+        let mut free = self.inputs.clone();
+        free.extend(asked.iter().map(|d| Input {
+            name: d.name.clone(),
+            about: String::new(),
+            ty: d.ty.clone(),
+            list: None,
+            line: d.line,
+        }));
+        let (free, axes) = match (axes(&free, &[&probe]), axes(&self.inputs, &parts)) {
+            (Ok(f), Ok(a)) => (f, a),
+            (Err(m), _) | (_, Err(m)) => return self.problem(n.line, m),
+        };
+        let sizes: Vec<usize> = free.iter().map(Axis::len).collect();
+        let mut possible = false;
+        each(&sizes, |p| {
+            possible = possible
+                || holds(&n.when, &|name| {
+                    sample(&free, p, name).expect("every name in the condition has an axis")
+                });
+        });
+        if !possible {
+            let m = "the condition contradicts itself, so it checks nothing";
+            return self.problem(n.line, format!("never \"{}\": {m}", n.title));
+        }
+        // the rules that lead there, one for each decision in the condition
+        let found = summary(&axes, |p| {
+            let env = |name: &str| find(all, &|n| sample(&axes, p, n), name);
+            holds(&n.when, &env).then(|| {
+                let rule = |d: &&Decision| match outcome(d, &env) {
+                    Outcome::Rules(r) => r[0],
+                    _ => unreachable!("gaps and conflicts are in `broken`"),
+                };
+                asked.iter().map(rule).collect::<Vec<usize>>()
+            })
+        });
+        for (when, rules) in found {
+            let mut m = format!("never \"{}\": but it happens\n  when {when}", n.title);
+            for (d, r) in asked.iter().zip(rules) {
+                let r = &d.rules[r];
+                m += &format!(
+                    "\n    `{}` is {}: the rule `{}` (line {})",
+                    d.name,
+                    text(&r.then),
+                    r.name,
+                    r.line
+                );
+            }
+            self.problem(n.line, m);
         }
     }
 }

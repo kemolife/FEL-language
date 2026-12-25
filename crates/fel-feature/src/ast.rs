@@ -8,6 +8,7 @@ pub struct Feature {
     pub words: Option<Used>,
     pub inputs: Vec<Input>,
     pub decisions: Vec<Decision>,
+    pub nevers: Vec<Never>,
 }
 
 #[derive(Debug, Clone)]
@@ -80,6 +81,14 @@ pub struct Case {
     pub title: String,
     pub given: Vec<(String, Lit)>,
     pub then: Lit,
+    pub line: usize,
+}
+
+/// Something that must not happen, whatever the rules are.
+#[derive(Debug, Clone)]
+pub struct Never {
+    pub title: String,
+    pub when: Cond,
     pub line: usize,
 }
 
