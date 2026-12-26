@@ -89,17 +89,6 @@ fn spec_test_reports_the_failing_example() {
 }
 
 #[test]
-fn run_reports_an_unterminated_string() {
-    let file = std::env::temp_dir().join(format!("fel-string-{}.fel", std::process::id()));
-    std::fs::write(&file, "let a = 1;\nlet b = \"abc\n").unwrap();
-    let out = fel(&["run", file.to_str().unwrap()]);
-    std::fs::remove_file(&file).unwrap();
-    assert!(!out.status.success());
-    let err = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(err.contains("unterminated string (line 2)"), "{err}");
-}
-
-#[test]
 fn a_locked_build_writes_nothing() {
     let dir = std::env::temp_dir().join(format!("fel-locked-{}", std::process::id()));
     let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/specs");
@@ -123,4 +112,15 @@ fn a_locked_build_writes_nothing() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(out.status.success(), "{out:?}");
     assert!(!scratch);
+}
+
+#[test]
+fn run_reports_an_unterminated_string() {
+    let file = std::env::temp_dir().join(format!("fel-string-{}.fel", std::process::id()));
+    std::fs::write(&file, "let a = 1;\nlet b = \"abc\n").unwrap();
+    let out = fel(&["run", file.to_str().unwrap()]);
+    std::fs::remove_file(&file).unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(err.contains("unterminated string (line 2)"), "{err}");
 }
