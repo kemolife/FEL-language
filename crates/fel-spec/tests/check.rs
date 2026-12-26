@@ -182,3 +182,11 @@ fn every_problem_is_reported() {
     let text = spec("f(a: Int) -> Int", "- f(1, 2) == 1\n- f(\"a\") == 1");
     assert_eq!(parse(&text).unwrap_err().len(), 2);
 }
+
+#[test]
+fn floats_must_be_finite() {
+    let huge = format!("{}.0", "9".repeat(400));
+    let item = format!("- f(1.0) == {huge}");
+    let e = parse(&spec("f(a: Float) -> Float", &item)).unwrap_err();
+    assert_error(&e, 9, 13, "too large for a Float");
+}

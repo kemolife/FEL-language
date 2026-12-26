@@ -4,6 +4,7 @@
 //! `std` modules and macros and rejects everything else, so a new way to reach the
 //! outside world is rejected by default. It does not limit memory use.
 
+use proc_macro2::{TokenStream, TokenTree};
 use std::collections::BTreeSet;
 use syn::ext::IdentExt;
 use syn::parse::{ParseStream, Parser};
@@ -68,6 +69,10 @@ pub(crate) fn check(code: &str, function: &str) -> Vec<(usize, String)> {
         Err(e) => return vec![(e.span().start().line, format!("syntax error: {e}"))],
     };
     let mut rules = Rules::default();
+    match code.parse() {
+        Ok(tokens) => rules.reject_unsafe(tokens),
+        Err(e) => return vec![(1, format!("syntax error: {e}"))],
+    }
     let mut imports = Imports(&mut rules.known);
     imports.visit_file(&file);
     rules.visit_file(&file);
@@ -118,6 +123,18 @@ fn is_std(root: &str) -> bool {
 impl Rules {
     fn reject(&mut self, at: &impl Spanned, message: impl Into<String>) {
         self.broken.push((at.span().start().line, message.into()));
+    }
+
+    /// Looks at the tokens, because `unsafe` can be in blocks, functions, impls,
+    /// traits, function types and macro arguments.
+    fn reject_unsafe(&mut self, tokens: TokenStream) {
+        for token in tokens {
+            match token {
+                TokenTree::Group(g) => self.reject_unsafe(g.stream()),
+                TokenTree::Ident(i) if i == "unsafe" => self.reject(&i, "`unsafe` is not allowed"),
+                _ => {}
+            }
+        }
     }
 
     fn std_module(&mut self, module: &Ident) {
@@ -272,9 +289,5 @@ impl<'ast> Visit<'ast> for Rules {
                 self.reject(attr, "an attribute value must be a literal");
             }
         }
-    }
-
-    fn visit_expr_unsafe(&mut self, e: &'ast syn::ExprUnsafe) {
-        self.reject(e, "`unsafe` is not allowed");
     }
 }

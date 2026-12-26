@@ -1,8 +1,9 @@
 //! Runs a module through the gates: source rules, format, build, lint, tests.
 
-use crate::process::{self, Output};
+use crate::lock::sha256;
+use crate::process::{self, End, Output, MAX_OUTPUT};
 use crate::{harness, rules, Spec};
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -36,6 +37,21 @@ proptest = { version = \"=1.12.0\", default-features = false, features = [\"std\
 ";
 
 const LOCKFILE: &str = include_str!("../template/Cargo.lock");
+
+/// Changes whenever the code that decides if a module passes does.
+pub(crate) fn version() -> String {
+    let parts = [
+        include_str!("expr.rs"),
+        include_str!("harness.rs"),
+        include_str!("rules.rs"),
+        include_str!("signature.rs"),
+        include_str!("verify.rs"),
+        include_str!("../template/property.rs"),
+        include_str!("../template/support.rs"),
+        LOCKFILE,
+    ];
+    sha256(&parts.concat())
+}
 
 const MAX_MESSAGE: usize = 4000;
 
@@ -98,15 +114,10 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Nothing is written until the first build or test.
     pub fn new(dir: impl Into<PathBuf>) -> Result<Self, String> {
         let dir = dir.into();
-        let make = || {
-            fs::create_dir_all(dir.join("crate/src"))?;
-            fs::create_dir_all(dir.join("crate/runner/src"))?;
-            write_if_changed(&dir.join(".gitignore"), "*\n")?;
-            fs::canonicalize(&dir)
-        };
-        let dir = make().map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        let dir = std::path::absolute(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         Ok(Workspace {
             dir,
             compile_timeout: Duration::from_secs(300),
@@ -114,15 +125,19 @@ impl Workspace {
         })
     }
 
+    fn create(&self) -> std::io::Result<()> {
+        fs::create_dir_all(self.dir.join("crate/src"))?;
+        fs::create_dir_all(self.dir.join("crate/runner/src"))?;
+        write_if_changed(&self.dir.join(".gitignore"), "*\n")
+    }
+
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
     /// A directory for the files of a model call, outside any project settings.
-    pub fn model_dir(&self) -> Result<PathBuf, String> {
-        let dir = self.dir.join("model");
-        fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-        Ok(dir)
+    pub fn model_dir(&self) -> PathBuf {
+        self.dir.join("model")
     }
 
     /// Runs every gate. `Err` means that the gates could not run at all.
@@ -152,9 +167,17 @@ impl Workspace {
         name: &str,
         work: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
+        self.create()
+            .map_err(|e| format!("cannot create {}: {e}", self.dir.display()))?;
         let path = self.dir.join(format!("{name}.lock"));
         let guard = File::create(path).map_err(|e| e.to_string())?;
-        guard.lock().map_err(|e| e.to_string())?;
+        match guard.try_lock() {
+            Err(TryLockError::WouldBlock) => {
+                eprintln!("waiting for another `fel spec` in {}", self.dir.display());
+                guard.lock().map_err(|e| e.to_string())?;
+            }
+            other => other.map_err(|e| e.to_string())?,
+        }
         work()
     }
 
@@ -210,13 +233,17 @@ impl Workspace {
             .env_remove("RUSTC_WRAPPER")
             .env_remove("RUSTC_WORKSPACE_WRAPPER");
         let out = self.run(cmd, self.compile_timeout)?;
-        match out.status {
-            Some(s) if s.success() => Ok(None),
-            Some(_) if out.stderr.contains("is not installed") => Err(out.stderr),
-            Some(_) => Ok(Some(shorten(out.stderr.trim()))),
-            None => Ok(Some(format!(
+        match out.end {
+            End::Exit(s) if s.success() => Ok(None),
+            End::Exit(_) if out.stderr.contains("is not installed") => Err(out.stderr),
+            End::Exit(_) => Ok(Some(shorten(out.stderr.trim()))),
+            End::OutOfTime => Ok(Some(format!(
                 "`{program} {}` took longer than {:?}",
                 args[0], self.compile_timeout
+            ))),
+            End::TooMuchOutput => Ok(Some(format!(
+                "`{program} {}` printed more than {MAX_OUTPUT} bytes",
+                args[0]
             ))),
         }
     }
@@ -251,9 +278,10 @@ impl Workspace {
             }
         }
         if !done {
-            let message = match out.status {
-                None => format!("still running after {:?}", self.test_timeout),
-                Some(status) => format!("the test program crashed ({status})"),
+            let message = match out.end {
+                End::OutOfTime => format!("still running after {:?}", self.test_timeout),
+                End::TooMuchOutput => format!("printed more than {MAX_OUTPUT} bytes"),
+                End::Exit(status) => format!("the test program crashed ({status})"),
             };
             fail(current, message);
         }

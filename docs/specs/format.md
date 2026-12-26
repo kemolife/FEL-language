@@ -102,8 +102,9 @@ gap on purpose.
 ## What a module may contain
 
 `fel spec test` checks a module in this order: source rules, rustfmt, build,
-clippy with warnings as errors, then the tests. Formatting is applied for you and
-is not a failure.
+clippy with warnings as errors, then the tests. Formatting is never a failure:
+`fel spec build` writes formatted code, and `fel spec test` checks a formatted copy
+and leaves your file as it is.
 
 The source rules allow functions, constants, types, impls, a short list of `std`
 modules, and a few macros such as `vec!`, `format!` and `matches!`. Everything else

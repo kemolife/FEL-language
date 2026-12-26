@@ -98,3 +98,29 @@ fn run_reports_an_unterminated_string() {
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(err.contains("unterminated string (line 2)"), "{err}");
 }
+
+#[test]
+fn a_locked_build_writes_nothing() {
+    let dir = std::env::temp_dir().join(format!("fel-locked-{}", std::process::id()));
+    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/specs");
+    std::fs::create_dir_all(dir.join("generated")).unwrap();
+    for name in ["slugify.md", "fel-spec.lock", "generated/slugify.rs"] {
+        std::fs::copy(samples.join(name), dir.join(name)).unwrap();
+    }
+    let spec = dir.join("slugify.md");
+    let read_only = |yes: bool| {
+        let mut p = std::fs::metadata(&dir).unwrap().permissions();
+        #[cfg(unix)]
+        std::os::unix::fs::PermissionsExt::set_mode(&mut p, if yes { 0o555 } else { 0o755 });
+        #[cfg(not(unix))]
+        p.set_readonly(yes);
+        std::fs::set_permissions(&dir, p).unwrap();
+    };
+    read_only(true);
+    let out = fel(&["spec", "build", "--locked", spec.to_str().unwrap()]);
+    read_only(false);
+    let scratch = dir.join(".fel").exists();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(!scratch);
+}

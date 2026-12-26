@@ -100,6 +100,9 @@ impl Checker<'_> {
     fn infer(&mut self, e: &Expr, want: Option<Ty>) -> At<(Node, Ty)> {
         match e {
             Expr::Int(v, ..) => Ok((Node::Int(*v), Ty::INT)),
+            Expr::Float(v, _, span) if !v.is_finite() => {
+                Err((offset(*span), "this number is too large for a Float".into()))
+            }
             Expr::Float(v, ..) => Ok((Node::Float(*v), Ty::FLOAT)),
             Expr::Bool(v, _) => Ok((Node::Bool(*v), Ty::BOOL)),
             Expr::Str(v, _) => Ok((Node::Str(v.clone()), Ty::STR)),

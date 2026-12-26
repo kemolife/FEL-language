@@ -95,7 +95,7 @@ fn measure(
         let provider = ClaudeCli {
             program: "claude".into(),
             timeout: Duration::from_secs(300),
-            dir: builder_scratch.model_dir().unwrap(),
+            dir: builder_scratch.model_dir(),
         };
         let builder = Builder {
             provider: &provider,
@@ -133,7 +133,7 @@ fn measure(
                 let last = attempts.last().unwrap();
                 result["failures"] = json!(format!("{:?}", last.failures));
             }
-            Ok(Outcome::UpToDate { .. }) => unreachable!("force is on"),
+            Ok(Outcome::UpToDate { .. } | Outcome::Rechecked { .. }) => unreachable!("force is on"),
             Err(e) => result["error"] = json!(e),
         }
         if step == "first" {

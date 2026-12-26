@@ -115,6 +115,11 @@ fn source_rules() {
             body("unsafe { std::hint::unreachable_unchecked() }"),
             "unsafe",
         ),
+        (with("unsafe fn g() {}"), "`unsafe`"),
+        (with("struct S;\nunsafe impl Send for S {}"), "`unsafe`"),
+        (with("unsafe trait T {}"), "`unsafe`"),
+        (with("type G = unsafe fn();"), "`unsafe`"),
+        (body("let _ = vec![unsafe { n }];"), "`unsafe`"),
         (body("let _ = std::fs::read(\"x\");"), "std::fs"),
         (
             body("let _ = ::std::net::TcpStream::connect(\"x\");"),

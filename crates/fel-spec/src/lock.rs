@@ -13,6 +13,9 @@ pub struct Entry {
     pub spec: String,
     pub spec_sha256: String,
     pub prompt_sha256: String,
+    /// The version of the checks that the module passed. Empty in older lockfiles.
+    #[serde(default)]
+    pub verifier_sha256: String,
     pub target: String,
     /// The model name that was asked for, which may be an alias.
     pub requested_model: String,

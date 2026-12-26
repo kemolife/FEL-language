@@ -68,8 +68,8 @@ jobs:
       - name: Test
         run: cargo test --workspace --exclude fel-compiler --no-default-features
 
-      # Neither command calls a model. After changing a spec or the prompt, run
-      # `fel spec build` on these files and commit the result.
+      # Neither command calls a model. After changing a spec, the prompt or the checks
+      # in fel-spec, run `fel spec build` on these files and commit the result.
       - name: Check the sample modules
         run: |
           cargo build -p fel-cli --no-default-features

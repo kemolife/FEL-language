@@ -60,3 +60,40 @@ fn failures_are_explained() {
     let e = missing.generate(&request).unwrap_err();
     assert!(e.contains("cannot run no-such-claude"), "{e}");
 }
+
+#[test]
+fn an_answer_from_a_failed_program_is_not_used() {
+    let script = r#"echo '{"structured_output":{"code":"x"},"modelUsage":{"m-1":{}}}'; echo why >&2; exit 7"#;
+    let e = call("exit", script).unwrap_err();
+    assert!(e.contains("exit status: 7") && e.contains("why"), "{e}");
+}
+
+#[test]
+fn a_timeout_also_stops_what_the_program_started() {
+    let e = call("tree", "sh -c 'sleep 60 & echo $! > pid; wait' & wait").unwrap_err();
+    assert!(e.contains("did not answer in 1s"), "{e}");
+    let pid = concat!(env!("CARGO_TARGET_TMPDIR"), "/cli-tree/pid");
+    let pid = std::fs::read_to_string(pid).unwrap();
+    let state = || {
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", pid.trim()])
+            .output()
+            .unwrap();
+        String::from_utf8(ps.stdout).unwrap().trim().to_string()
+    };
+    // A killed process may be a zombie until its new parent notices.
+    for _ in 0..100 {
+        if state().is_empty() || state().starts_with('Z') {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("the grandchild still runs: {}", state());
+}
+
+#[test]
+fn endless_output_is_stopped() {
+    let e = call("output", "exec yes").unwrap_err();
+    assert!(e.contains("more than 16777216 bytes"), "{e}");
+    let _ = std::fs::remove_file(concat!(env!("CARGO_TARGET_TMPDIR"), "/cli-output/stdout"));
+}

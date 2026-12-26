@@ -2,7 +2,7 @@ use crate::lock::{sha256, Entry, Lock};
 use crate::prompt::Base;
 use crate::provider::{Provider, Request};
 use crate::verify::{Place, Report, Workspace};
-use crate::{prompt, Spec};
+use crate::{prompt, verify, Spec};
 use serde_json::json;
 use similar::{ChangeTag, TextDiff};
 use std::fs;
@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 const DEFAULT_MODEL: &str = "sonnet";
 const TARGET: &str = "rust";
+const CHECKS_CHANGED: &str = "this version of `fel` has different checks";
 
 pub struct Builder<'a> {
     pub provider: &'a dyn Provider,
@@ -37,6 +38,10 @@ pub enum Outcome {
         attempts: usize,
         /// Lines added plus lines removed, if there was a module before.
         changed_lines: Option<usize>,
+    },
+    /// Only the checks in `fel` changed, and the current module passes the new ones.
+    Rechecked {
+        path: PathBuf,
     },
     /// No attempt passed the gates. The previous module and lock entry are unchanged.
     Rejected {
@@ -70,6 +75,18 @@ impl Files {
             lock: spec_path.with_file_name("fel-spec.lock"),
         }
     }
+
+    /// The lockfile entry and the module of the last build.
+    fn read(&self, name: &str) -> Result<(Option<Entry>, Option<String>), String> {
+        let entry = Lock::read(&self.lock)?.specs.remove(name);
+        Ok((entry, read_optional(&self.module)?))
+    }
+
+    fn record(&self, name: &str, entry: Entry) -> Result<(), String> {
+        let mut lock = Lock::read(&self.lock)?;
+        lock.specs.insert(name.to_string(), entry);
+        write_file(&self.lock, &lock.text())
+    }
 }
 
 impl Builder<'_> {
@@ -78,20 +95,34 @@ impl Builder<'_> {
     pub fn build(&self, path: &Path, source: &str, spec: &Spec) -> Result<Outcome, String> {
         let files = Files::new(path, spec);
         let name = &spec.signature.name;
-        let entry = Lock::read(&files.lock)?.specs.remove(name);
+        let (entry, current) = files.read(name)?;
+        let stale = self.stale_reason(source, &files, entry.as_ref(), current.as_deref());
+        match stale {
+            None if !self.force => Ok(Outcome::UpToDate { path: files.module }),
+            Some(why) if self.locked => Err(format!("{}: {why}", files.module.display())),
+            // One build at a time: they share the files in the workspace and the lockfile.
+            _ => self
+                .workspace
+                .exclusive("build", || self.generate(path, source, spec, files)),
+        }
+    }
+
+    fn generate(
+        &self,
+        path: &Path,
+        source: &str,
+        spec: &Spec,
+        files: Files,
+    ) -> Result<Outcome, String> {
+        let name = &spec.signature.name;
+        // Another build may have finished while this one waited.
+        let (entry, current) = files.read(name)?;
         if let Some(e) = &entry {
             if e.spec != files.spec_name && path.with_file_name(&e.spec).exists() {
                 return Err(format!("`{name}` is already generated from {}", e.spec));
             }
         }
-        let current = read_optional(&files.module)?;
         let stale = self.stale_reason(source, &files, entry.as_ref(), current.as_deref());
-        if self.locked {
-            return match stale {
-                None => Ok(Outcome::UpToDate { path: files.module }),
-                Some(why) => Err(format!("{}: {why}", files.module.display())),
-            };
-        }
         let known = entry.as_ref().map(|e| e.code_sha256.as_str());
         let edited = |c: Option<&str>| c.is_some_and(|c| Some(sha256(c).as_str()) != known);
         // An edited module never passed the gates, so it is not a base to work from.
@@ -115,13 +146,37 @@ impl Builder<'_> {
             }
         }
 
+        let mut attempts: Vec<Report> = Vec::new();
+        if let (Some(CHECKS_CHANGED), false, Some(code), Some(entry)) =
+            (stale, self.force, &current, &entry)
+        {
+            let code = without_header(code);
+            let report = self.workspace.verify(spec, code)?;
+            if report.passed() {
+                // A new rustfmt may format it differently.
+                let text = with_header(&files.spec_name, &report.code);
+                let entry = Entry {
+                    verifier_sha256: verify::version(),
+                    code_sha256: sha256(&text),
+                    ..entry.clone()
+                };
+                write_file(&files.module, &text)?;
+                files.record(name, entry)?;
+                return Ok(Outcome::Rechecked { path: files.module });
+            }
+            if !self.fresh {
+                // The model sees why the current module does not pass any more.
+                attempts.push(report);
+            }
+        }
+        let earlier = attempts.len();
+
         let model = self
             .model
             .clone()
             .or_else(|| entry.as_ref().map(|e| e.model.clone()))
             .unwrap_or_else(|| DEFAULT_MODEL.to_string());
         let log = AttemptLog::new(self.workspace.dir(), name)?;
-        let mut attempts: Vec<Report> = Vec::new();
         let (report, answered_by) = loop {
             let answer = self.provider.generate(&Request {
                 system: &prompt::system(),
@@ -129,13 +184,14 @@ impl Builder<'_> {
                 model: &model,
             })?;
             let report = self.workspace.verify(spec, &answer.code)?;
-            log.write(attempts.len() + 1, &answer.model, &report)?;
+            log.write(attempts.len() - earlier + 1, &answer.model, &report)?;
             if report.passed() {
                 break (report, answer.model);
             }
             let repeated = attempts.iter().any(|a| a.code == report.code);
             attempts.push(report);
-            if repeated || attempts.len() >= self.max_attempts {
+            if repeated || attempts.len() - earlier >= self.max_attempts {
+                attempts.drain(..earlier);
                 return Ok(Outcome::Rejected {
                     attempts,
                     repeated,
@@ -149,9 +205,10 @@ impl Builder<'_> {
             _ => model,
         };
         let entry = Entry {
-            spec: files.spec_name,
+            spec: files.spec_name.clone(),
             spec_sha256: sha256(source),
             prompt_sha256: prompt::version(),
+            verifier_sha256: verify::version(),
             target: TARGET.to_string(),
             requested_model,
             model: answered_by.clone(),
@@ -160,15 +217,11 @@ impl Builder<'_> {
         let changed_lines = current.map(|old| changed_lines(&old, &text));
         write_file(&self.old_spec(&entry.spec_sha256), source)?;
         write_file(&files.module, &text)?;
-        self.workspace.exclusive("lockfile", || {
-            let mut lock = Lock::read(&files.lock)?;
-            lock.specs.insert(name.clone(), entry);
-            write_file(&files.lock, &lock.text())
-        })?;
+        files.record(name, entry)?;
         Ok(Outcome::Built {
             path: files.module,
             model: answered_by,
-            attempts: attempts.len() + 1,
+            attempts: attempts.len() - earlier + 1,
             changed_lines,
         })
     }
@@ -206,6 +259,8 @@ impl Builder<'_> {
             Some("this version of `fel` uses a different prompt")
         } else if self.model.as_ref().is_some_and(other_model) {
             Some("a different model was asked for")
+        } else if entry.verifier_sha256 != verify::version() {
+            Some(CHECKS_CHANGED)
         } else {
             None
         }

@@ -1,4 +1,4 @@
-use crate::process;
+use crate::process::{self, End, MAX_OUTPUT};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::Command;
@@ -26,12 +26,14 @@ pub trait Provider {
 pub struct ClaudeCli {
     pub program: String,
     pub timeout: Duration,
-    /// An existing directory for the files of a call.
+    /// A directory for the files of a call. Two calls must not share it.
     pub dir: PathBuf,
 }
 
 impl Provider for ClaudeCli {
     fn generate(&self, request: &Request) -> Result<Generation, String> {
+        std::fs::create_dir_all(&self.dir)
+            .map_err(|e| format!("cannot create {}: {e}", self.dir.display()))?;
         let schema = json!({
             "type": "object",
             "properties": { "code": { "type": "string" } },
@@ -45,10 +47,23 @@ impl Provider for ClaudeCli {
             .args(["--system-prompt", request.system])
             .current_dir(&self.dir);
         let out = process::run(&mut cmd, &self.dir, request.prompt, self.timeout)?;
-        let Some(status) = out.status else {
-            return Err(format!("the model did not answer in {:?}", self.timeout));
+        let status = match out.end {
+            End::Exit(status) => status,
+            End::OutOfTime => {
+                return Err(format!("the model did not answer in {:?}", self.timeout));
+            }
+            End::TooMuchOutput => {
+                return Err(format!("the answer has more than {MAX_OUTPUT} bytes"));
+            }
         };
-        read_answer(&out.stdout).map_err(|problem| {
+        let answer = read_answer(&out.stdout, request.model).and_then(|answer| {
+            if status.success() {
+                Ok(answer)
+            } else {
+                Err("the program failed after it answered".into())
+            }
+        });
+        answer.map_err(|problem| {
             let detail = out.stderr.trim();
             let exit = if status.success() {
                 String::new()
@@ -64,7 +79,7 @@ impl Provider for ClaudeCli {
     }
 }
 
-fn read_answer(stdout: &str) -> Result<Generation, String> {
+fn read_answer(stdout: &str, requested: &str) -> Result<Generation, String> {
     let answer: Value = serde_json::from_str(stdout)
         .map_err(|_| format!("the answer is not JSON: {:?}", first_line(stdout)))?;
     if answer["is_error"].as_bool() == Some(true) {
@@ -74,12 +89,16 @@ fn read_answer(stdout: &str) -> Result<Generation, String> {
     let code = answer["structured_output"]["code"]
         .as_str()
         .ok_or("the answer has no code")?;
-    // Helper models may appear too; the one that wrote most is the author.
+    // Helper models may appear too. The author is the one that was asked for, which
+    // may be an alias: `sonnet` is part of `claude-sonnet-5-5`. If no name matches, it
+    // is the one that wrote most.
     let model = answer["modelUsage"]
         .as_object()
         .and_then(|m| {
-            m.iter()
-                .max_by_key(|(_, usage)| usage["outputTokens"].as_u64().unwrap_or(0))
+            m.iter().max_by_key(|(id, usage)| {
+                let tokens = usage["outputTokens"].as_u64().unwrap_or(0);
+                (id.contains(requested), tokens)
+            })
         })
         .map(|(id, _)| id.clone())
         .ok_or("the answer does not name its model")?;
@@ -101,13 +120,15 @@ mod tests {
     fn reads_code_and_full_model_id() {
         let answer = r#"{"is_error":false,"structured_output":{"code":"x"},
             "modelUsage":{"small":{"outputTokens":3},"claude-big-1":{"outputTokens":90}}}"#;
-        let g = read_answer(answer).unwrap();
-        assert_eq!((g.code.as_str(), g.model.as_str()), ("x", "claude-big-1"));
+        for (requested, model) in [("other", "claude-big-1"), ("small", "small")] {
+            let g = read_answer(answer, requested).unwrap();
+            assert_eq!((g.code.as_str(), g.model.as_str()), ("x", model));
+        }
     }
 
     #[test]
     fn bad_answers_are_explained() {
-        let e = |s: &str| read_answer(s).unwrap_err();
+        let e = |s: &str| read_answer(s, "m").unwrap_err();
         assert!(e("oops\nmore").contains("not JSON: \"oops\""));
         assert!(e(r#"{"is_error":true,"result":"Please run /login"}"#).contains("/login"));
         assert!(e(r#"{"is_error":false,"result":"hi"}"#).contains("no code"));

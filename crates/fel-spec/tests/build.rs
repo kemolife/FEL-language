@@ -282,3 +282,94 @@ fn a_changed_spec_starts_from_the_current_module() {
     assert!(prompts[0].contains("+Every run of other characters becomes one hyphen. Never end"));
     assert!(!prompts[1].contains("pending_hyphen"));
 }
+
+#[test]
+fn two_builds_of_one_spec_do_not_mix() {
+    let path = directory("parallel").join("slugify.md");
+    let shorter = SLUGIFY.replace("String::with_capacity(input.len())", "String::new()");
+    let start = std::sync::Barrier::new(2);
+    let outcomes: Vec<Outcome> = std::thread::scope(|s| {
+        let threads: Vec<_> = [SLUGIFY, &shorter]
+            .map(|code| {
+                let (path, start) = (&path, &start);
+                s.spawn(move || {
+                    let fake = Fake::new(&[code]);
+                    let b = builder(&fake);
+                    start.wait();
+                    run(&b, path, SPEC).unwrap()
+                })
+            })
+            .into_iter()
+            .collect();
+        threads.into_iter().map(|t| t.join().unwrap()).collect()
+    });
+    // The second one waits, and then has nothing to do.
+    let built = |o: &&Outcome| matches!(o, Outcome::Built { .. });
+    assert_eq!(outcomes.iter().filter(built).count(), 1, "{outcomes:?}");
+    // Panics if the model is called.
+    let none = Fake::new(&[]);
+    let mut b = builder(&none);
+    b.locked = true;
+    assert!(matches!(run(&b, &path, SPEC), Ok(Outcome::UpToDate { .. })));
+}
+
+/// Makes the lockfile look as if another version of `fel` had checked the module.
+fn forget_the_checks(path: &std::path::Path) {
+    let lock = path.with_file_name("fel-spec.lock");
+    let text = std::fs::read_to_string(&lock).unwrap();
+    let old: String = text
+        .lines()
+        .filter(|l| !l.contains("verifier_sha256"))
+        .collect();
+    assert_ne!(old.len(), text.lines().map(str::len).sum::<usize>());
+    std::fs::write(&lock, old).unwrap();
+}
+
+#[test]
+fn new_checks_run_on_the_current_module_first() {
+    let (path, module) = built("checks");
+    let before = std::fs::read(&module).unwrap();
+    forget_the_checks(&path);
+    let none = Fake::new(&[]);
+    let mut b = builder(&none);
+    b.locked = true;
+    let e = run(&b, &path, SPEC).unwrap_err();
+    assert!(e.contains("different checks"), "{e}");
+    b.locked = false;
+    assert!(matches!(
+        run(&b, &path, SPEC),
+        Ok(Outcome::Rechecked { .. })
+    ));
+    assert!(matches!(run(&b, &path, SPEC), Ok(Outcome::UpToDate { .. })));
+    assert_eq!(std::fs::read(&module).unwrap(), before);
+}
+
+#[test]
+fn a_module_that_fails_new_checks_is_repaired() {
+    let (path, module) = built("new-checks");
+    // As if the old checks had let this module through.
+    let good = std::fs::read_to_string(&module).unwrap();
+    let bad = good.replace(SLUGIFY, BAD);
+    std::fs::write(&module, &bad).unwrap();
+    let lock = path.with_file_name("fel-spec.lock");
+    let text = std::fs::read_to_string(&lock).unwrap();
+    let (old, new) = (sha256(&good), sha256(&bad));
+    assert!(text.contains(&old));
+    std::fs::write(&lock, text.replace(&old, &new)).unwrap();
+    forget_the_checks(&path);
+
+    let fake = Fake::new(&[SLUGIFY]);
+    let mut b = builder(&fake);
+    // The check of the old module is not one of the attempts.
+    b.max_attempts = 1;
+    let outcome = run(&b, &path, SPEC).unwrap();
+    assert!(matches!(outcome, Outcome::Built { attempts: 1, .. }));
+    let prompt = &fake.prompts.borrow()[0];
+    assert!(prompt.contains("input.to_string()") && prompt.contains("<failures>"));
+}
+
+fn sha256(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(text);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}

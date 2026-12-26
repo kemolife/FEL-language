@@ -160,11 +160,15 @@ fn build(
         // Lets tests and unusual installs point at another program.
         program: std::env::var("FEL_CLAUDE").unwrap_or_else(|_| "claude".to_string()),
         timeout: Duration::from_secs(300),
-        dir: workspace.model_dir()?,
+        dir: workspace.model_dir(),
     };
     match builder(&provider, workspace).build(path, &source, &spec)? {
         Outcome::UpToDate { path } => {
             println!("{}: up to date", path.display());
+            Ok(true)
+        }
+        Outcome::Rechecked { path } => {
+            println!("{}: passes the new checks", path.display());
             Ok(true)
         }
         Outcome::Built {
