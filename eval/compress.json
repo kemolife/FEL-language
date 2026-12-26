@@ -1,0 +1,22 @@
+{
+  "level": "hard",
+  "under_specified": true,
+  "hidden": [
+    "compress(\"11\") == \"\\\\12\"",
+    "compress(\"a1\") == \"a\\\\1\"",
+    "compress(\"aabbb\") == \"a2b3\"",
+    "compress(\"aaaaaaaaaaaa\") == \"a12\"",
+    "compress(\"ééé\") == \"é3\""
+  ],
+  "change": [
+    [
+      "A run of one is written without a number.",
+      "Runs of one and two are written out in full, without a number."
+    ]
+  ],
+  "changed_hidden": [
+    "compress(\"aabbb\") == \"aab3\"",
+    "compress(\"11\") == \"\\\\1\\\\1\"",
+    "compress(\"111\") == \"\\\\13\""
+  ]
+}

@@ -11,7 +11,8 @@ env:
 jobs:
   rust:
     name: Rust toolchain
-    runs-on: ubuntu-latest
+    # apt.llvm.org has no LLVM 19 for Ubuntu 26.04, which ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +49,34 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
+
+  rust-no-llvm:
+    name: Rust without LLVM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --workspace --exclude fel-compiler --no-default-features --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --exclude fel-compiler --no-default-features
+
+      # Neither command calls a model. After changing a spec, the prompt or the checks
+      # in fel-spec, run `fel spec build` on these files and commit the result.
+      - name: Check the sample modules
+        run: |
+          cargo build -p fel-cli --no-default-features
+          target/debug/fel spec build --locked examples/specs/{slugify,discount,split_bill}.md
+          for name in slugify discount split_bill; do
+            target/debug/fel spec test "examples/specs/$name.md"
+          done
 
   zed-extension:
     name: Zed extension (wasm)

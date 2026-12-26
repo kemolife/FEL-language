@@ -56,6 +56,14 @@ mod tests {
     }
 
     #[test]
+    fn diagnostics_mark_an_unterminated_string() {
+        let d = diagnostics::analyze("let a = 1;\nlet b = \"abc\n");
+        assert_eq!(d[0]["message"], "unterminated string");
+        let start = serde_json::json!({"line": 1, "character": 8});
+        assert_eq!(d[0]["range"]["start"], start);
+    }
+
+    #[test]
     fn diagnostics_clean_source_is_empty() {
         assert!(diagnostics::analyze("let x = 1;").is_empty());
     }

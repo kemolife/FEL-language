@@ -1,0 +1,20 @@
+{
+  "level": "easy",
+  "under_specified": false,
+  "hidden": [
+    "slugify(\"--a--\") == \"a\"",
+    "slugify(\"a_b\") == \"a-b\"",
+    "slugify(\"ÀB\") == \"b\""
+  ],
+  "change": [
+    [
+      "No hyphen at either end.",
+      "No hyphen at either end.\nThe slug has at most 40 characters and still never ends with a hyphen."
+    ]
+  ],
+  "changed_hidden": [
+    "slugify(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\") == \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+    "slugify(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bc\") == \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+    "slugify(\"a_b\") == \"a-b\""
+  ]
+}

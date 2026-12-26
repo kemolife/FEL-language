@@ -64,6 +64,17 @@ mod tests {
     }
 
     #[test]
+    fn unterminated_string_is_illegal() {
+        for src in ["x \"ab\nc", "x \"ab\n\\\""] {
+            let toks = tokenize(src);
+            assert_eq!(toks[1].ty, T::Illegal, "{src}");
+            assert_eq!(toks[1].literal, "\"ab");
+            assert_eq!(toks[1].span.col, 3);
+            assert_eq!(toks[2].ty, T::Eof);
+        }
+    }
+
+    #[test]
     fn comments_are_skipped() {
         assert_eq!(types("1 // comment\n2"), vec![T::Int, T::Int, T::Eof]);
     }
