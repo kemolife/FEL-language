@@ -292,6 +292,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "fel-compiler",
+ "fel-feature",
  "fel-interp",
  "fel-lsp",
  "fel-parser",
@@ -307,6 +308,10 @@ dependencies = [
  "fel-runtime",
  "inkwell",
 ]
+
+[[package]]
+name = "fel-feature"
+version = "0.1.0"
 
 [[package]]
 name = "fel-interp"

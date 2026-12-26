@@ -1,0 +1,4 @@
+[package]
+name = "fel-feature"
+edition.workspace = true
+version.workspace = true
