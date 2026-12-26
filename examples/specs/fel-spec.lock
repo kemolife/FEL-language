@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "specs": {
+    "discount": {
+      "spec": "discount.md",
+      "spec_sha256": "1f19e0885d8efbcea0fe8c36c4d893e0035d33e38785d3713f6cfa404b3d8caa",
+      "prompt_sha256": "a8e271917266f6266b474e5aef371e982847bf0a16d4e84b809e7c4afa2cbd73",
+      "verifier_sha256": "577af313b81046979ad062e3be9fac3c2398e58397a9ed3e4dbd1813fd15f0af",
+      "target": "rust",
+      "requested_model": "sonnet",
+      "model": "claude-sonnet-5-5",
+      "code_sha256": "80b33378c5f3feabb438c0d1849d1afdb5cd4ee08340f56c3b7d44839b31dc82"
+    },
+    "slugify": {
+      "spec": "slugify.md",
+      "spec_sha256": "bb0af3a4eb4546bc5a258db4f2b090cccd8ff10422ef4d163ed8deee736638de",
+      "prompt_sha256": "a8e271917266f6266b474e5aef371e982847bf0a16d4e84b809e7c4afa2cbd73",
+      "verifier_sha256": "577af313b81046979ad062e3be9fac3c2398e58397a9ed3e4dbd1813fd15f0af",
+      "target": "rust",
+      "requested_model": "sonnet",
+      "model": "claude-sonnet-5-5",
+      "code_sha256": "abd29c8e38069033b6d073f9d66634d82b9eaa08638a1675275f7f063f5edf5b"
+    },
+    "split_bill": {
+      "spec": "split_bill.md",
+      "spec_sha256": "f9a75e7de8a369adbf4ad10940ad5af108f926276f7df6b9708b3e0d107013ce",
+      "prompt_sha256": "a8e271917266f6266b474e5aef371e982847bf0a16d4e84b809e7c4afa2cbd73",
+      "verifier_sha256": "577af313b81046979ad062e3be9fac3c2398e58397a9ed3e4dbd1813fd15f0af",
+      "target": "rust",
+      "requested_model": "sonnet",
+      "model": "claude-sonnet-5-5",
+      "code_sha256": "99fc0908affecf60181b322fd5eb2ae8c0b431c551aa06d40c5fcf31f6782e72"
+    }
+  }
+}

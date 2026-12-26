@@ -1,0 +1,23 @@
+{
+  "level": "easy",
+  "under_specified": false,
+  "hidden": [
+    "median([4.0, 1.0, 3.0, 2.0]) == 2.5",
+    "median([-5.0]) == -5.0",
+    "median([2.0, 2.0, 9.0, 1.0]) == 2.0"
+  ],
+  "change": [
+    [
+      "return the mean of the two middle ones",
+      "return the lower of the two middle ones"
+    ],
+    [
+      "4.0]) == 2.5",
+      "4.0]) == 2.0"
+    ]
+  ],
+  "changed_hidden": [
+    "median([4.0, 1.0, 3.0, 2.0]) == 2.0",
+    "median([10.0, -10.0]) == -10.0"
+  ]
+}

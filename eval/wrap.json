@@ -1,0 +1,24 @@
+{
+  "level": "hard",
+  "under_specified": false,
+  "hidden": [
+    "wrap(\"abcdef gh\", 5) == [\"abcde\", \"f gh\"]",
+    "wrap(\"a abcdef\", 4) == [\"a\", \"abcd\", \"ef\"]",
+    "wrap(\"a   b\", 3) == [\"a b\"]",
+    "wrap(\"\", 5) == []",
+    "wrap(\"   \", 5) == []",
+    "wrap(\"ab\", 0) == []",
+    "wrap(\"éé éé\", 5) == [\"éé éé\"]"
+  ],
+  "change": [
+    [
+      "starts on a new line and is cut into\npieces of `width` characters. Its last piece can share a line with the next words.",
+      "is kept whole on a line of its own,\neven though that line is too long."
+    ]
+  ],
+  "changed_hidden": [
+    "wrap(\"a abcdef b\", 4) == [\"a\", \"abcdef\", \"b\"]",
+    "wrap(\"abcdef\", 4) == [\"abcdef\"]",
+    "wrap(\"a   b\", 3) == [\"a b\"]"
+  ]
+}

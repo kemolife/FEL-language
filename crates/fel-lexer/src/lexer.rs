@@ -32,12 +32,16 @@ impl Lexer {
         // Everything else advances exactly once after the match.
         match self.ch {
             b'"' => {
-                let s = self.read_string();
-                Token::new(
-                    TokenType::Str,
-                    s.clone(),
-                    Span::new(line, col, s.len().max(1) as u32),
-                )
+                let (s, closed) = self.read_string();
+                let (ty, literal) = if closed {
+                    (TokenType::Str, s)
+                } else {
+                    // Keep the quote, so that the parser can tell what is wrong.
+                    let first_line = s.lines().next().unwrap_or("");
+                    (TokenType::Illegal, format!("\"{first_line}"))
+                };
+                let len = literal.len().max(1) as u32;
+                Token::new(ty, literal, Span::new(line, col, len))
             }
             b'=' => match self.peek_char() {
                 b'=' => self.two_char(TokenType::Eq, line, col),
@@ -235,7 +239,8 @@ impl Lexer {
         (lit, false)
     }
 
-    fn read_string(&mut self) -> String {
+    /// Reads a string and whether it has a closing quote.
+    fn read_string(&mut self) -> (String, bool) {
         let mut result = Vec::new();
         self.read_char(); // skip opening quote
         while self.ch != b'"' && self.ch != 0 {
@@ -256,8 +261,9 @@ impl Lexer {
             }
             self.read_char();
         }
+        let closed = self.ch == b'"';
         self.read_char(); // skip closing quote
-        String::from_utf8_lossy(&result).into_owned()
+        (String::from_utf8_lossy(&result).into_owned(), closed)
     }
 }
 

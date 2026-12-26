@@ -1,0 +1,19 @@
+{
+  "level": "hard",
+  "under_specified": true,
+  "hidden": [
+    "split_bill(10, 3) == [4, 3, 3]",
+    "split_bill(2, 3) == [1, 1, 0]",
+    "split_bill(0, 2) == [0, 0]"
+  ],
+  "change": [
+    [
+      "the first people in the list each",
+      "the last people in the list each"
+    ]
+  ],
+  "changed_hidden": [
+    "split_bill(10, 3) == [3, 3, 4]",
+    "split_bill(2, 3) == [0, 1, 1]"
+  ]
+}

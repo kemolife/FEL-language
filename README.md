@@ -10,6 +10,12 @@
 cargo build -p fel-interp -p fel-lsp
 ```
 
+**The `fel` binary without the native compiler** (no LLVM; `fel run` and `fel lsp` work, `fel compile` does not):
+
+```bash
+cargo build -p fel-cli --no-default-features
+```
+
 **Full build including the native compiler** requires LLVM 19 (via [inkwell](https://github.com/TheDan64/inkwell)):
 
 ```bash
@@ -20,11 +26,11 @@ export LLVM_SYS_191_PREFIX=/opt/homebrew/opt/llvm@19
 cargo build
 ```
 
-The `LLVM_SYS_191_PREFIX` variable must be set whenever you build `fel-compiler` or `fel-cli`. You can add it to your shell profile or a `.env` file.
+The `LLVM_SYS_191_PREFIX` variable must be set whenever you build `fel-compiler`, or `fel-cli` with its default features. You can add it to your shell profile or a `.env` file.
 
 ## CLI Usage
 
-The `fel` binary (from `crates/fel-cli`) has three subcommands:
+The `fel` binary (from `crates/fel-cli`) has these subcommands:
 
 ```bash
 # Run a .fel file with the tree-walking interpreter (full language, incl. generators)
@@ -37,6 +43,16 @@ fel compile --emit-llvm examples/compile_demo.fel  # print LLVM IR instead
 
 # Start the language server (LSP over stdio, for editors)
 fel lsp
+
+# Validate a spec file (experimental, see docs/specs/format.md)
+fel spec check examples/specs/slugify.md
+
+# Check a Rust module against a spec (needs cargo, rustfmt and clippy)
+fel spec test examples/specs/slugify.md --code slugify.rs
+
+# Generate the module with the local Claude CLI, only if the spec changed
+fel spec build examples/specs/slugify.md
+fel spec build --locked examples/specs/slugify.md   # for CI: never calls a model
 ```
 
 ## Crate Layout
@@ -51,7 +67,8 @@ fel lsp
 | `fel-compiler` | AST to LLVM IR / native object via inkwell |
 | `fel-interp` | Tree-walking interpreter |
 | `fel-lsp` | Language server (diagnostics, hover, completion, go-to-definition, document symbols, signature help) |
-| `fel-cli` | `fel` binary — wires up run / compile / lsp |
+| `fel-spec` | Spec-as-source: reads spec files, generates modules and checks them (experimental) |
+| `fel-cli` | `fel` binary — wires up run / compile / lsp / spec |
 
 ## Language
 
