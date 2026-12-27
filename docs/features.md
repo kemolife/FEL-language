@@ -30,6 +30,7 @@ Complete examples are in `examples/features`.
 | `fel feature check FILE...` | Reports gaps, contradictions, wrong cases and broken `never`s, also in `.words.fel` files |
 | `fel feature build FILE -o OUT` | Writes a Rust module. `OUT` with `.ts` gives TypeScript, with `.md` a page to read |
 | `fel feature build FILE -o OUT --check` | Writes nothing, fails if `OUT` is out of date |
+| `fel feature guards FILE...` | Shows the rules whose result can change without an error |
 | `fel feature diff OLD NEW` | Shows the cases that get another result, for two features or two folders |
 
 ## Syntax
@@ -81,6 +82,20 @@ fail.
 
 A `never` adds nothing to the compiled code. `fel feature diff` lists every `never` that
 was added, changed or removed.
+
+## Rules that nothing guards
+
+`check` cannot know that somebody wrote the wrong result in a rule, unless a `case` or a
+`never` says otherwise. `fel feature guards` gives every rule each other result and checks
+the feature again:
+
+~~~text
+discount.feature.fel:9: nothing guards the rule `regular`: `discount` could be `full` instead of `none`
+~~~
+
+It changes no file, and a rule without a guard is not an error. Add a `case` or a `never`
+where a wrong result would hurt. For a calculation it tries a result that is one higher.
+It does not try other conditions.
 
 ## Shared lists
 

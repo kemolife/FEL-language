@@ -22,6 +22,11 @@ pub enum FeatureCmd {
         #[arg(long, requires = "out")]
         check: bool,
     },
+    /// Show the rules whose result somebody could change by mistake: no `case` or `never` would fail.
+    Guards {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+    },
     /// Show every case that gets another result in the new version. Takes two features or two folders.
     Diff { old: PathBuf, new: PathBuf },
 }
@@ -37,6 +42,7 @@ pub fn run(cmd: FeatureCmd) -> ExitCode {
             }
         }
         FeatureCmd::Build { file, out, check } => build(&file, out, check),
+        FeatureCmd::Guards { files } => files.iter().try_for_each(|f| guards(f)),
         FeatureCmd::Diff { old, new } => diff(&old, &new),
     };
     match result {
@@ -104,6 +110,20 @@ fn check(path: &Path) -> Result<(), String> {
         path.display(),
         f.nevers.len()
     );
+    Ok(())
+}
+
+fn guards(path: &Path) -> Result<(), String> {
+    if name(path).ends_with(WORDS) {
+        return Ok(()); // shared lists have no rules
+    }
+    let f = load(path)?;
+    let found = fel_feature::guards(&f);
+    if found.is_empty() {
+        println!("{}: every rule is guarded", path.display());
+    } else {
+        println!("{}", report(path, &found));
+    }
     Ok(())
 }
 
