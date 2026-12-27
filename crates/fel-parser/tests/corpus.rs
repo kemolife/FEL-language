@@ -1,19 +1,16 @@
 use fel_parser::parse;
 use std::path::PathBuf;
 
-/// Repo root = two levels up from this crate's manifest dir.
-fn examples_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("examples")
+/// Sample programs that together use the whole syntax.
+fn programs_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/programs")
 }
 
 #[test]
-fn every_example_parses_without_errors() {
-    let dir = examples_dir();
+fn every_program_parses_without_errors() {
+    let dir = programs_dir();
     let mut checked = 0;
-    for entry in std::fs::read_dir(&dir).expect("examples dir exists") {
+    for entry in std::fs::read_dir(&dir).expect("programs dir exists") {
         let path = entry.unwrap().path();
         if path.extension().and_then(|e| e.to_str()) != Some("fel") {
             continue;
@@ -30,14 +27,14 @@ fn every_example_parses_without_errors() {
     }
     assert!(
         checked >= 14,
-        "expected to check >=14 examples, got {}",
+        "expected to check >=14 programs, got {}",
         checked
     );
 }
 
 #[test]
-fn example_ast_snapshots() {
-    let dir = examples_dir();
+fn program_ast_snapshots() {
+    let dir = programs_dir();
     let mut entries: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().path())

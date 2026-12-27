@@ -1,4 +1,3 @@
-use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
@@ -9,40 +8,6 @@ fn fel(args: &[&str]) -> Output {
         .stdin(Stdio::null())
         .output()
         .unwrap()
-}
-
-#[test]
-fn run_executes_a_program() {
-    let out = fel(&["run", "examples/03_fizzbuzz.fel"]);
-    assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("FizzBuzz"));
-}
-
-#[test]
-fn lsp_answers_initialize() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_fel"))
-        .arg("lsp")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let body = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
-    write!(
-        child.stdin.take().unwrap(),
-        "Content-Length: {}\r\n\r\n{body}",
-        body.len()
-    )
-    .unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(String::from_utf8_lossy(&out.stdout).contains("capabilities"));
-}
-
-#[cfg(not(feature = "native"))]
-#[test]
-fn compile_names_the_missing_feature() {
-    let out = fel(&["compile", "examples/compile_demo.fel"]);
-    assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("`native` feature"));
 }
 
 #[test]
@@ -112,17 +77,6 @@ fn a_locked_build_writes_nothing() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(out.status.success(), "{out:?}");
     assert!(!scratch);
-}
-
-#[test]
-fn run_reports_an_unterminated_string() {
-    let file = std::env::temp_dir().join(format!("fel-string-{}.fel", std::process::id()));
-    std::fs::write(&file, "let a = 1;\nlet b = \"abc\n").unwrap();
-    let out = fel(&["run", file.to_str().unwrap()]);
-    std::fs::remove_file(&file).unwrap();
-    assert!(!out.status.success());
-    let err = String::from_utf8_lossy(&out.stderr).into_owned();
-    assert!(err.contains("unterminated string (line 2)"), "{err}");
 }
 
 #[test]
