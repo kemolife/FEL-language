@@ -2,11 +2,6 @@
 /target
 **/target/
 
-# Compiled artifacts
-/compile_demo
-*.o
-*.out
-
 # OS files
 .DS_Store
 .DS_Store?

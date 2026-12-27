@@ -5,11 +5,7 @@ members = [
     "crates/fel-lexer",
     "crates/fel-ast",
     "crates/fel-parser",
-    "crates/fel-runtime",
-    "crates/fel-compiler",
     "crates/fel-cli",
-    "crates/fel-lsp",
-    "crates/fel-interp",
     "crates/fel-spec",
     "crates/fel-feature",
 ]
