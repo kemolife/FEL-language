@@ -151,6 +151,10 @@ For every combination of inputs, exactly one result follows from the rules:
 The order of the rules has no meaning. There is no `otherwise`, because it would hide
 gaps.
 
+The Rust module repeats this guarantee. Each decision is a `match` that names every option
+its rules ask about, so an option that somebody adds only to the module does not compile.
+The TypeScript module has no such protection yet.
+
 The checker can only see what the file describes. If no input says that a restore is
 running, it cannot ask about it. It also cannot know whether a rule is what people
 wanted, so a person has to confirm the cases and the `never`s.

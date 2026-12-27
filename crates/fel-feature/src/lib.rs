@@ -1,6 +1,7 @@
 //! Features written as rules. The checker looks at every possible case, so it finds
 //! each gap and contradiction between the rules, every time.
 
+mod arms;
 mod ast;
 mod check;
 mod diff;

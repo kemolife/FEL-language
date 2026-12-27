@@ -327,8 +327,8 @@ fn a_rule_cannot_ask_about_later_or_numeric_decisions() {
 }
 
 #[test]
-fn only_the_last_rule_asks_about_a_decision() {
-    // the last rule needs no condition, so the module must not compute `access` for it
+fn a_result_that_cannot_happen_needs_no_rule() {
+    // with `a` no, `access` is always none, so no rule covers `full` there
     compare(
         "feature f \"f\"\ngiven a: yes | no\ndecide access: full | none\n\
          rule one when a is yes then full because \"1\"\n\
@@ -717,4 +717,35 @@ fn a_calculation_needs_a_case_as_a_guard() {
         "nothing guards the rule `a`: `out` could be `n * 2 + 1` instead of `n * 2`"
     );
     assert!(guards(&load(&format!("{text}case \"c\" when n is 3 then 6")).unwrap()).is_empty());
+}
+
+#[test]
+fn an_option_that_only_the_module_has_does_not_compile() {
+    let module = rust(&load(LINKED).unwrap(), "test");
+    let builds = |name: &str, module: &str| {
+        let dir = std::env::temp_dir().join(format!("fel-option-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("module.rs"), module).unwrap();
+        let built = Command::new("rustc")
+            .args(["--edition", "2021", "--crate-type", "lib", "module.rs"])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        built
+    };
+    assert!(builds("same", &module).status.success());
+    for list in ["Prod", "Access"] {
+        let more = module.replace(
+            &format!("pub enum {list} {{\n"),
+            &format!("pub enum {list} {{\n    Extra,\n"),
+        );
+        assert_ne!(more, module);
+        let built = builds(list, &more);
+        let errors = String::from_utf8_lossy(&built.stderr).into_owned();
+        assert!(
+            !built.status.success() && errors.contains("non-exhaustive patterns"),
+            "{errors}"
+        );
+    }
 }
