@@ -208,14 +208,14 @@ checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
 
 [[package]]
 name = "fel-ast"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fel-token",
 ]
 
 [[package]]
 name = "fel-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "fel-feature",
@@ -224,18 +224,18 @@ dependencies = [
 
 [[package]]
 name = "fel-feature"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "fel-lexer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fel-token",
 ]
 
 [[package]]
 name = "fel-parser"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fel-ast",
  "fel-lexer",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "fel-spec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fel-ast",
  "fel-lexer",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "fel-token"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "getrandom"

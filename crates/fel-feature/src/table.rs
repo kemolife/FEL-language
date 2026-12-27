@@ -34,6 +34,25 @@ enum Values {
     },
 }
 
+pub(crate) enum Spelled<'a> {
+    Options(Vec<&'a str>),
+    /// `i64::MIN` and `i64::MAX` are no limit.
+    Ranges(Vec<(i64, i64)>),
+}
+
+/// Ranges that follow each other as one range.
+fn merge(ranges: &[(i64, i64)], set: &[usize]) -> Vec<(i64, i64)> {
+    let mut merged: Vec<(i64, i64)> = Vec::new();
+    for &i in set {
+        let (low, high) = ranges[i];
+        match merged.last_mut() {
+            Some(last) if last.1.checked_add(1) == Some(low) => last.1 = high,
+            _ => merged.push((low, high)),
+        }
+    }
+    merged
+}
+
 impl Axis {
     pub fn len(&self) -> usize {
         match &self.values {
@@ -53,6 +72,14 @@ impl Axis {
         }
     }
 
+    /// The names of these options, or the ranges of these numbers.
+    pub fn spell(&self, set: &[usize]) -> Spelled<'_> {
+        match &self.values {
+            Values::Choice(o) => Spelled::Options(set.iter().map(|&i| o[i].as_str()).collect()),
+            Values::Num { ranges, .. } => Spelled::Ranges(merge(ranges, set)),
+        }
+    }
+
     fn describe(&self, set: &[usize]) -> String {
         let name = &self.name;
         match &self.values {
@@ -62,17 +89,9 @@ impl Axis {
             }
             Values::Num { ranges, money: m } => {
                 let show = |n| if *m { money(n) } else { n.to_string() };
-                let mut merged: Vec<(i64, i64)> = Vec::new();
-                for &i in set {
-                    let (low, high) = ranges[i];
-                    match merged.last_mut() {
-                        Some(last) if last.1.checked_add(1) == Some(low) => last.1 = high,
-                        _ => merged.push((low, high)),
-                    }
-                }
-                let parts: Vec<_> = merged
-                    .iter()
-                    .map(|&(low, high)| match (low, high) {
+                let parts: Vec<_> = merge(ranges, set)
+                    .into_iter()
+                    .map(|(low, high)| match (low, high) {
                         (i64::MIN, i64::MAX) => format!("{name} is anything"),
                         (i64::MIN, h) => format!("{name} <= {}", show(h)),
                         (l, i64::MAX) => format!("{name} >= {}", show(l)),
@@ -154,8 +173,19 @@ fn reads<'a>(e: &'a Expr, names: &mut BTreeSet<&'a str>) {
 
 /// The inputs that the rules look at. `decisions` must include the ones they ask about.
 pub(crate) fn axes(inputs: &[Input], decisions: &[&Decision]) -> Result<Vec<Axis>, String> {
+    let axes = all_axes(inputs, decisions);
+    let size = axes.iter().fold(1usize, |n, a| n.saturating_mul(a.len()));
+    if size > LIMIT {
+        return Err(format!(
+            "the rules combine too many inputs ({size} cases); split the decision"
+        ));
+    }
+    Ok(axes)
+}
+
+/// The same without a limit, for code that does not look at every combination.
+pub(crate) fn all_axes(inputs: &[Input], decisions: &[&Decision]) -> Vec<Axis> {
     let mut axes = Vec::new();
-    let mut size = 1usize;
     for input in inputs {
         let mut used = false;
         let mut cuts = BTreeSet::new();
@@ -184,19 +214,12 @@ pub(crate) fn axes(inputs: &[Input], decisions: &[&Decision]) -> Result<Vec<Axis
                 }
             }
         };
-        let axis = Axis {
+        axes.push(Axis {
             name: input.name.clone(),
             values,
-        };
-        size = size.saturating_mul(axis.len());
-        axes.push(axis);
+        });
     }
-    if size > LIMIT {
-        return Err(format!(
-            "the rules combine too many inputs ({size} cases); split the decision"
-        ));
-    }
-    Ok(axes)
+    axes
 }
 
 fn cut(c: &Cond, name: &str, used: &mut bool, cuts: &mut BTreeSet<i64>) {

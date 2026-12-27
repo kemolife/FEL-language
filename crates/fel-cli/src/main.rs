@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(name = "fel")]
+#[command(name = "fel", version)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,

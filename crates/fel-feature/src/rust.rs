@@ -1,11 +1,13 @@
 //! A checked feature as a Rust module. The same feature always gives the same text.
 
+use crate::arms::{both, patterns, rest, Pattern};
 use crate::ast::*;
 use crate::check::order;
-use crate::table::{asks_about, needs};
+use crate::table::{all_axes, needs, Axis, Spelled};
 use std::fmt::Write;
 
-/// Every case has a rule, so the last one needs no condition.
+/// Every decision is a `match` that names every option its rules ask about. An option that
+/// exists only in the Rust module, and not in the feature, does not compile.
 pub fn rust(f: &Feature, source: &str) -> String {
     let mut out = format!(
         "// Compiled by `fel feature build` from {source}. Edit the feature, not this file.\n\n//! {}\n",
@@ -113,10 +115,18 @@ fn decision(out: &mut String, f: &Feature, d: &Decision) {
         field(&d.name),
         ty(f, &d.name, &d.ty)
     );
-    let steps = steps(d);
+    // earlier decisions count as inputs here
+    let mut known = f.inputs.clone();
+    known.extend(f.decisions.iter().map(|e| Input {
+        name: e.name.clone(),
+        about: String::new(),
+        ty: e.ty.clone(),
+        list: e.list.clone(),
+        line: e.line,
+    }));
+    let axes = all_axes(&known, &[d]);
     for e in &f.decisions {
-        let mut conds = steps.iter().filter_map(|(_, c)| *c);
-        if !conds.any(|c| asks_about(c, &e.name)) {
+        if !axes.iter().any(|a| a.name == e.name) {
             continue;
         }
         let fields: Vec<String> = needs(f, e)
@@ -132,33 +142,93 @@ fn decision(out: &mut String, f: &Feature, d: &Decision) {
             field(&e.name)
         );
     }
-    for (r, when) in steps {
+    let rules = order(d).expect("the feature was checked");
+    if axes.is_empty() {
+        let r = rules[0];
         let _ = writeln!(out, "        // {}: {}", r.name, r.because);
-        let value = value(&r.then, d, f);
-        let _ = match when {
-            Some(c) => writeln!(
-                out,
-                "        if {} {{\n            return {value};\n        }}",
-                cond(c, f)
-            ),
-            None => writeln!(out, "        {value}"),
-        };
+        let _ = writeln!(out, "        {}\n    }}\n}}", value(&r.then, d, f));
+        return;
     }
-    out.push_str("    }\n}\n");
+    let arms: Vec<Vec<Pattern>> = rules
+        .iter()
+        .map(|r| patterns(r.when.as_ref(), &axes))
+        .collect();
+    let overlap = |a: &Vec<Pattern>, b: &Vec<Pattern>| {
+        a.iter().any(|a| b.iter().any(|b| both(a, b).is_some()))
+    };
+    if (1..arms.len()).any(|i| arms[..i].iter().any(|a| overlap(a, &arms[i]))) {
+        out.push_str(
+            "        // several rules may apply, and the first one decides\n        #[allow(unreachable_patterns)]\n",
+        );
+    }
+    let asked: Vec<String> = axes.iter().map(|a| subject(&a.name, f)).collect();
+    let _ = writeln!(out, "        match {} {{", tuple(&asked));
+    for (r, arm) in rules.iter().zip(&arms) {
+        let _ = writeln!(out, "            // {}: {}", r.name, r.because);
+        let value = value(&r.then, d, f);
+        let _ = writeln!(
+            out,
+            "            {} => {value},",
+            alternatives(arm, &axes, f)
+        );
+    }
+    // `check` found a rule for every input, so only results that cannot meet are left
+    let left = rest(&axes, &arms.concat());
+    if !left.is_empty() {
+        let _ = writeln!(
+            out,
+            "            {} => unreachable!(\"no input leads here\"),",
+            alternatives(&left, &axes, f)
+        );
+    }
+    out.push_str("        }\n    }\n}\n");
 }
 
-/// The rules in the order to try them. The last one has no condition, because every
-/// case has a rule.
-pub(crate) fn steps(d: &Decision) -> Vec<(&Rule, Option<&Cond>)> {
-    let rules = order(d).expect("the feature was checked");
-    let last = rules.len() - 1;
-    let end = rules.iter().position(|r| r.when.is_none()).unwrap_or(last);
-    rules
-        .into_iter()
-        .enumerate()
-        .take(end + 1)
-        .map(|(i, r)| (r, r.when.as_ref().filter(|_| i < last)))
-        .collect()
+fn tuple(parts: &[String]) -> String {
+    match parts {
+        [one] => one.clone(),
+        _ => format!("({})", parts.join(", ")),
+    }
+}
+
+fn subject(name: &str, f: &Feature) -> String {
+    if f.inputs.iter().any(|i| i.name == name) {
+        format!("self.{}", field(name))
+    } else {
+        field(name)
+    }
+}
+
+fn alternatives(arm: &[Pattern], axes: &[Axis], f: &Feature) -> String {
+    let one = |p: &Pattern| {
+        let parts: Vec<String> = axes.iter().zip(p).map(|(a, set)| part(a, set, f)).collect();
+        if axes.iter().zip(p).all(|(a, set)| a.len() == set.len()) {
+            "_".into()
+        } else {
+            tuple(&parts)
+        }
+    };
+    let all: Vec<String> = arm.iter().map(one).collect();
+    all.join("\n            | ")
+}
+
+fn part(axis: &Axis, set: &[usize], f: &Feature) -> String {
+    if set.len() == axis.len() {
+        return "_".into();
+    }
+    let parts: Vec<String> = match axis.spell(set) {
+        Spelled::Options(o) => o.iter().map(|o| option(o, &axis.name, f)).collect(),
+        Spelled::Ranges(r) => r
+            .iter()
+            .map(|r| match r {
+                (i64::MIN, high) => format!("..={high}"),
+                (low, i64::MAX) => format!("{low}.."),
+                (low, high) if low == high => low.to_string(),
+                (low, high) => format!("{low}..={high}"),
+            })
+            .collect(),
+    };
+    parts.join(" | ")
 }
 
 pub(crate) fn input_name(d: &Decision) -> String {
@@ -172,48 +242,16 @@ fn ty(f: &Feature, name: &str, ty: &Type) -> String {
     }
 }
 
-fn cond(c: &Cond, f: &Feature) -> String {
-    let test = |n: &str, op: &str, l: &Lit| {
-        let own = if f.inputs.iter().any(|i| i.name == n) {
-            "self."
-        } else {
-            ""
-        };
-        format!("{own}{} {op} {}", field(n), lit(l, n, f))
-    };
-    // brackets only where `&&` and `||` meet
-    let side = |c: &Cond, and: bool| match c {
-        Cond::Or(..) if and => format!("({})", cond(c, f)),
-        Cond::And(..) if !and => format!("({})", cond(c, f)),
-        _ => cond(c, f),
-    };
-    match c {
-        Cond::Is(n, l) => test(n, "==", l),
-        Cond::IsNot(n, l) => test(n, "!=", l),
-        Cond::Range(n, Some(a), Some(b)) => {
-            format!(
-                "({}..={}).contains(&self.{})",
-                lit(a, n, f),
-                lit(b, n, f),
-                field(n)
-            )
-        }
-        Cond::Range(n, Some(a), None) => test(n, ">=", a),
-        Cond::Range(n, None, Some(b)) => test(n, "<=", b),
-        Cond::Range(_, None, None) => "true".into(),
-        Cond::And(a, b) => format!("{} && {}", side(a, true), side(b, true)),
-        Cond::Or(a, b) => format!("{} || {}", side(a, false), side(b, false)),
-    }
-}
-
 fn lit(l: &Lit, owner: &str, f: &Feature) -> String {
     match l {
         Lit::Int(n) | Lit::Money(n) => n.to_string(),
-        Lit::Choice(c) => {
-            let list = list_of(f, owner).map_or_else(|| type_name(owner), Into::into);
-            format!("{list}::{}", variant(c))
-        }
+        Lit::Choice(c) => option(c, owner, f),
     }
+}
+
+fn option(name: &str, owner: &str, f: &Feature) -> String {
+    let list = list_of(f, owner).map_or_else(|| type_name(owner), Into::into);
+    format!("{list}::{}", variant(name))
 }
 
 /// Calculations use `i128` and stop with a panic if the result is not an `i64`.

@@ -1,7 +1,8 @@
 //! A checked feature as a TypeScript module. It gives the same answers as the Rust one.
 
 use crate::ast::*;
-use crate::rust::{list_of, own_lists, pascal, shared, steps};
+use crate::check::order;
+use crate::rust::{list_of, own_lists, pascal, shared};
 use crate::table::{asks_about, needs};
 use std::fmt::Write;
 
@@ -43,6 +44,20 @@ pub fn typescript(f: &Feature, source: &str) -> Result<String, String> {
         decision(&mut out, f, d);
     }
     Ok(out)
+}
+
+/// The rules in the order to try them. The last one has no condition, because every
+/// case has a rule.
+fn steps(d: &Decision) -> Vec<(&Rule, Option<&Cond>)> {
+    let rules = order(d).expect("the feature was checked");
+    let last = rules.len() - 1;
+    let end = rules.iter().position(|r| r.when.is_none()).unwrap_or(last);
+    rules
+        .into_iter()
+        .enumerate()
+        .take(end + 1)
+        .map(|(i, r)| (r, r.when.as_ref().filter(|_| i < last)))
+        .collect()
 }
 
 /// Shared lists as a TypeScript module, next to the modules of the features.
