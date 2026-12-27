@@ -1,8 +1,8 @@
 use crate::ast::*;
 use crate::table::{eval, find, needs, outcome, Outcome, Val};
 use crate::{
-    diff, load, load_with, load_words, markdown, markdown_words, rust, rust_words, typescript,
-    typescript_words, Feature,
+    diff, guards, load, load_with, load_words, markdown, markdown_words, rust, rust_words,
+    typescript, typescript_words, Feature,
 };
 use std::process::Command;
 
@@ -685,4 +685,36 @@ fn a_page_and_a_diff_show_what_never_happens() {
           when card is expired and time >= 23 and open is yes"
         ]
     );
+}
+
+#[test]
+fn a_rule_without_a_guard_is_found() {
+    let found = |rest: &str| -> Vec<String> {
+        let f = load(&small(&format!(
+            "rule a when n >= 10 or vip is yes then high because \"1\"\n\
+             rule b when n < 10 and vip is no then low because \"2\"\n{rest}"
+        )));
+        let found = guards(&f.unwrap());
+        found
+            .iter()
+            .map(|p| format!("{}: {}", p.line, p.message))
+            .collect()
+    };
+    let a = "5: nothing guards the rule `a`: `out` could be `low` instead of `high`";
+    let b = "6: nothing guards the rule `b`: `out` could be `high` instead of `low`";
+    assert_eq!(found(""), [a, b]);
+    assert_eq!(found("case \"c\" when n is 1, vip is no then low"), [a]);
+    let never = "never \"a vip waits\" when vip is yes and out is low";
+    assert_eq!(found(never), [b]);
+}
+
+#[test]
+fn a_calculation_needs_a_case_as_a_guard() {
+    let text = "feature f \"f\"\ngiven n: Int\ndecide out: Int\nrule a then n * 2 because \"1\"\n";
+    let found = guards(&load(text).unwrap());
+    assert_eq!(
+        found[0].message,
+        "nothing guards the rule `a`: `out` could be `n * 2 + 1` instead of `n * 2`"
+    );
+    assert!(guards(&load(&format!("{text}case \"c\" when n is 3 then 6")).unwrap()).is_empty());
 }
