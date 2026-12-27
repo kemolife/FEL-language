@@ -1,8 +1,8 @@
 #![cfg(unix)]
 
 use fel_spec::{ClaudeCli, Generation, Provider, Request};
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::Duration;
 
 /// Runs the provider against a shell script that stands in for `claude`.
@@ -10,8 +10,15 @@ fn call(test: &str, script: &str) -> Result<Generation, String> {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("cli-{test}"));
     std::fs::create_dir_all(&dir).unwrap();
     let program = dir.join("claude.sh");
-    std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Another process writes the script. If this one did, a program that a parallel test
+    // starts could inherit the open file, and Linux refuses to run a file open for writing.
+    let write = r#"printf '#!/bin/sh\n%s\n' "$1" > "$0" && chmod +x "$0""#;
+    let status = Command::new("sh")
+        .args(["-c", write])
+        .arg(&program)
+        .arg(script)
+        .status();
+    assert!(status.unwrap().success());
     ClaudeCli {
         program: program.to_string_lossy().into_owned(),
         timeout: Duration::from_secs(1),
@@ -75,7 +82,7 @@ fn a_timeout_also_stops_what_the_program_started() {
     let pid = concat!(env!("CARGO_TARGET_TMPDIR"), "/cli-tree/pid");
     let pid = std::fs::read_to_string(pid).unwrap();
     let state = || {
-        let ps = std::process::Command::new("ps")
+        let ps = Command::new("ps")
             .args(["-o", "stat=", "-p", pid.trim()])
             .output()
             .unwrap();
