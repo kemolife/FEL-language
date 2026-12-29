@@ -1,8 +1,8 @@
 use crate::ast::*;
 use crate::table::{eval, find, needs, outcome, Outcome, Val};
 use crate::{
-    diff, guards, load, load_with, load_words, markdown, markdown_words, rust, rust_words,
-    typescript, typescript_words, Feature,
+    diff, from_markdown, guards, load, load_with, load_words, markdown, markdown_words, rust,
+    rust_words, typescript, typescript_words, Feature,
 };
 use std::process::Command;
 
@@ -746,6 +746,75 @@ fn an_option_that_only_the_module_has_does_not_compile() {
         assert!(
             !built.status.success() && errors.contains("non-exhaustive patterns"),
             "{errors}"
+        );
+    }
+}
+
+const DOCUMENT: &str = "# Closing\n\nWhy we need this.\n\n```fel\nfeature f \"f\"\ngiven n: Int\ndecide out: low | high\n```\n\n\
+    A case in this text is not a rule.\n\n~~~~ fel\n// big first\nrule a when n >= 10 then high because \"1\"\n~~~\n~~~~\n";
+
+#[test]
+fn the_blocks_of_a_document_are_one_feature_with_the_same_line_numbers() {
+    let end = "```fel\nrule b when n < 9 then low because \"2\"\n```\n";
+    let text = DOCUMENT.replace("~~~\n~~~~\n", "~~~~\n") + end;
+    let rules = from_markdown(&text).unwrap();
+    assert_eq!(rules.lines().count(), text.lines().count());
+    assert_eq!(
+        problems(&rules),
+        ["8: no rule decides `out`\n  when n is 9"]
+    );
+    assert!(load(&rules.replace("n < 9", "n < 10")).is_ok());
+}
+
+#[test]
+fn a_document_cannot_lose_or_hide_a_rule() {
+    let wrong = |text: &str| -> Vec<String> {
+        let all = from_markdown(text).expect_err("the document should have problems");
+        all.iter()
+            .map(|p| format!("{}: {}", p.line, p.message))
+            .collect()
+    };
+    let block = "this looks like a rule, but the block is not marked as `fel`";
+    let prose = "this looks like a rule, but it is not in a `fel` block";
+    for (text, message) in [
+        ("```fell\nnever \"x\"\n```", format!("2: {block}")),
+        ("```\nrule a\n  when b is c\n```", format!("2: {block}")),
+        ("case \"x\"", format!("1: {prose}")),
+        ("> - rule a overrides b", format!("1: {prose}")),
+        ("given a: yes | no", format!("1: {prose}")),
+        (
+            "<!-- old\n```fel\nnever \"x\"\n```\n-->",
+            "2: this `fel` block is in an HTML comment, so readers do not see it".into(),
+        ),
+        (
+            "text\n```fel\nnever \"x\"",
+            "2: this block has no end".into(),
+        ),
+        (
+            "Only text.",
+            "1: there is no `fel` block in this document".into(),
+        ),
+        (
+            "```fel\nwhen a is b\n```",
+            "2: a `fel` block has to start with one of these words: \
+             feature, use, given, decide, rule, case, never"
+                .into(),
+        ),
+    ] {
+        assert_eq!(wrong(text), [message], "{text}");
+    }
+    // sentences and other code are free
+    for free in [
+        "A rule of thumb.",
+        "rule of thumb",
+        "case by case",
+        "given that",
+        "```sh\nls\n```",
+        "<!-- note -->",
+    ] {
+        assert!(
+            from_markdown(&format!("{free}\n\n```fel\nfeature f \"f\"\n```")).is_ok(),
+            "{free}"
         );
     }
 }

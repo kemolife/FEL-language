@@ -127,6 +127,37 @@ After a new option, every feature that uses the list is checked again. A rule su
 `when environment is not prod` also covers the new option, and then there is no gap to
 report. `fel feature diff` shows these results as `new case`, so review them there.
 
+## Features in Markdown
+
+A feature can also be a Markdown document with the name `NAME.feature.md`. The rules are in
+blocks marked as `fel`, and everything else is text for people:
+
+~~~~text
+# Closing the window
+
+People lost edits because the window closed at once.
+
+```fel
+feature close_window
+  "What happens when the user closes the window of a database client."
+
+given unsaved_changes: yes | no
+```
+~~~~
+
+All blocks together are one feature, in the order of the document. Every command works as
+with a `.feature.fel` file, and errors have the line number of the document. Shared lists
+stay in `.words.fel` files.
+
+`fel` does not read the text, so it cannot notice a sentence that contradicts a rule. Use
+the text for background and open questions, and leave the results to the rules.
+
+These documents are refused, because a reader and `fel` would see different rules:
+
+- a line that looks like a rule outside a `fel` block, for example in a block marked `fell`
+- a `fel` block in an HTML comment
+- a block that has no end, or that starts in the middle of a rule
+
 ## Pages for reading
 
 `fel feature build FILE -o PAGE.md` writes the inputs, `never`s, rules, reasons and cases

@@ -1,6 +1,6 @@
 use clap::Subcommand;
 use fel_feature::{Feature, Problem, Words};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -56,7 +56,8 @@ pub fn run(cmd: FeatureCmd) -> ExitCode {
 
 /// Shared lists are in `NAME.words.fel`, next to the features that use them.
 const WORDS: &str = ".words.fel";
-const FEATURE: &str = ".feature.fel";
+/// A feature is a file of its own, or the `fel` blocks of a Markdown document.
+const FEATURES: [&str; 2] = [".feature.fel", ".feature.md"];
 
 fn name(path: &Path) -> String {
     path.file_name()
@@ -79,7 +80,11 @@ fn report(path: &Path, problems: &[Problem]) -> String {
 
 fn load(path: &Path) -> Result<Feature, String> {
     let find = |name: &str| load_words(&path.with_file_name(format!("{name}{WORDS}")));
-    fel_feature::load_with(&read(path)?, &find).map_err(|p| report(path, &p))
+    let mut text = read(path)?;
+    if path.extension().is_some_and(|e| e == "md") {
+        text = fel_feature::from_markdown(&text).map_err(|p| report(path, &p))?;
+    }
+    fel_feature::load_with(&text, &find).map_err(|p| report(path, &p))
 }
 
 fn load_words(path: &Path) -> Result<Words, String> {
@@ -147,6 +152,15 @@ fn compile(path: &Path, target: &str) -> Result<String, String> {
 }
 
 fn build(path: &Path, out: Option<PathBuf>, check: bool) -> Result<(), String> {
+    if let Some(out) = &out {
+        if out
+            .canonicalize()
+            .ok()
+            .is_some_and(|o| Some(o) == path.canonicalize().ok())
+        {
+            return Err(format!("error: {} is the feature itself", out.display()));
+        }
+    }
     let target = out.as_ref().and_then(|o| o.extension()?.to_str());
     let code = compile(path, target.unwrap_or("rs"))?;
     match out {
@@ -192,38 +206,47 @@ fn compare(old: &Path, new: &Path) -> Result<Vec<String>, String> {
     fel_feature::diff(&load(old)?, &load(new)?).map_err(|e| format!("error: {e}"))
 }
 
-/// Compares the features with the same file name.
+/// Compares the features with the same name, also when one of them moved to Markdown.
 fn diff_folders(old: &Path, new: &Path) -> Result<Vec<String>, String> {
-    let list = |dir: &Path| -> Result<BTreeSet<String>, String> {
+    let list = |dir: &Path| -> Result<BTreeMap<String, String>, String> {
         let error = |e| format!("error: cannot read {}: {e}", dir.display());
-        let mut names = BTreeSet::new();
+        let mut names = BTreeMap::new();
         for entry in std::fs::read_dir(dir).map_err(error)? {
             let name = entry.map_err(error)?.file_name();
             let name = name.to_string_lossy();
-            if name.ends_with(FEATURE) {
-                names.insert(name.into_owned());
+            let Some(feature) = FEATURES.iter().find_map(|end| name.strip_suffix(end)) else {
+                continue;
+            };
+            if let Some(other) = names.insert(feature.to_owned(), name.clone().into_owned()) {
+                return Err(format!(
+                    "error: {} has both {other} and {name}",
+                    dir.display()
+                ));
             }
         }
         Ok(names)
     };
     let (before, after) = (list(old)?, list(new)?);
     let mut out = Vec::new();
-    for file in before.union(&after) {
-        if !before.contains(file) {
-            load(&new.join(file))?;
-            out.push(format!("{file}: new feature"));
-        } else if !after.contains(file) {
-            out.push(format!("{file}: removed feature"));
-        } else {
-            let changes = compare(&old.join(file), &new.join(file))?;
-            if !changes.is_empty() {
-                out.push(format!("{file}:"));
-                out.extend(
-                    changes
-                        .iter()
-                        .map(|c| format!("  {}", c.replace('\n', "\n  "))),
-                );
+    for feature in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
+        match (before.get(feature), after.get(feature)) {
+            (Some(was), Some(file)) => {
+                let changes = compare(&old.join(was), &new.join(file))?;
+                if !changes.is_empty() {
+                    out.push(format!("{file}:"));
+                    out.extend(
+                        changes
+                            .iter()
+                            .map(|c| format!("  {}", c.replace('\n', "\n  "))),
+                    );
+                }
             }
+            (Some(was), None) => out.push(format!("{was}: removed feature")),
+            (None, Some(file)) => {
+                load(&new.join(file))?;
+                out.push(format!("{file}: new feature"));
+            }
+            (None, None) => {}
         }
     }
     Ok(out)
