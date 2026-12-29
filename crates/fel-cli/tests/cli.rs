@@ -164,6 +164,38 @@ fn features_find_shared_lists_and_folders_are_compared() {
         .contains("pub use super::app::{Place};"));
     assert_eq!(fel(&[diff, &old, &new]).1, "no change in behavior\n");
 
+    // the same feature in a Markdown document
+    let document = new.join("go.feature.md");
+    let blocks = feature.replace("rule near", "```\n\nSome text.\n\n```fel\nrule near");
+    std::fs::write(&document, format!("# Going\n\n```fel\n{blocks}```\n")).unwrap();
+    assert!(fel(&[diff, &old, &new]).1.contains("has both go.feature."));
+    std::fs::remove_file(&go).unwrap();
+    assert_eq!(fel(&[diff, &old, &new]).1, "no change in behavior\n");
+    assert!(fel(&[check, &document])
+        .1
+        .contains("ok (2 rules, 0 cases, 0 nevers)"));
+    let itself = fel(&[build, &document, "-o".as_ref(), &document]);
+    assert!(
+        !itself.0 && itself.1.contains("is the feature itself"),
+        "{}",
+        itself.1
+    );
+    std::fs::write(
+        &document,
+        format!(
+            "# Going\n\n```fel\n{}```\n",
+            feature.replace("is here", "is here2")
+        ),
+    )
+    .unwrap();
+    let wrong = fel(&[check, &document]);
+    assert!(
+        !wrong.0 && wrong.1.contains("go.feature.md:8: "),
+        "{}",
+        wrong.1
+    );
+    std::fs::remove_file(&document).unwrap();
+
     std::fs::write(&app, words.replace("there", "there | away")).unwrap();
     std::fs::write(
         &go,
